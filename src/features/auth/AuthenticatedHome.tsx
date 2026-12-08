@@ -1,0 +1,136 @@
+import { useState } from 'react';
+import type { AppSection } from '../../types/growviaApp';
+import { AccountView } from '../account/AccountView';
+import { BusinessProfilePanel } from '../businesses/BusinessProfilePanel';
+import { useBusinesses } from '../businesses/BusinessContext';
+import { isBusinessProfileEligibleRole } from '../businesses/businessService';
+import { MessagesView } from '../communication/MessagesView';
+import { NotificationsView } from '../communication/NotificationsView';
+import { BusinessGrowthView } from '../growth/BusinessGrowthView';
+import { CreatePublishView } from '../create/CreatePublishView';
+import { AppShell } from '../layout/AppShell';
+import { ConnectionsView } from '../marketplace/ConnectionsView';
+import { useDemoMarketplace } from '../marketplace/DemoMarketplaceContext';
+import { DiscoverView } from '../marketplace/DiscoverView';
+import { ProductManagementView } from '../marketplace/ProductManagementView';
+import { RoleSwitcher } from '../roles/RoleSwitcher';
+import { CreatorWorkspaceView } from '../workspace/CreatorWorkspaceView';
+import { CustomerWorkspaceView } from '../workspace/CustomerWorkspaceView';
+import { RoleDashboard } from '../workspace/RoleDashboard';
+import { useAuth } from './AuthContext';
+
+export function AuthenticatedHome() {
+  const { profile, assignedRoles } = useAuth();
+  const { activeBusiness, roleBusinessProfiles } = useBusinesses();
+  const { retailerRequests, wholesalerRequests } = useDemoMarketplace();
+  const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
+
+  const isOnboardingComplete = profile?.onboarding_complete === true;
+  const activeRoleIsAssigned =
+    Boolean(profile?.active_role) &&
+    assignedRoles.some((assignment) => assignment.role === profile?.active_role);
+
+  const activeRole = profile?.active_role ?? null;
+  const pendingCount =
+    activeRole === 'wholesaler'
+      ? activeBusiness?.role === 'wholesaler'
+        ? wholesalerRequests.filter(
+            (r) =>
+              r.supplier_id === activeBusiness.id && r.status === 'pending'
+          ).length
+        : 0
+      : activeRole === 'retailer'
+        ? roleBusinessProfiles.length > 0 && !activeBusiness
+          ? 0
+          : retailerRequests.filter(
+              (r) =>
+                (r.retailer_business_id ?? null) ===
+                  (activeBusiness?.role === 'retailer'
+                    ? activeBusiness.id
+                    : null) && r.status === 'pending'
+            ).length
+        : 0;
+
+  return (
+    <AppShell
+      activeSection={activeSection}
+      onNavigate={setActiveSection}
+      pendingConnectionsCount={pendingCount}
+    >
+      {activeSection === 'dashboard' && (
+        <RoleDashboard onNavigate={setActiveSection} />
+      )}
+
+      {activeSection === 'create' && (
+        <CreatePublishView onNavigate={setActiveSection} />
+      )}
+
+      {activeSection === 'discover' && (
+        <DiscoverView
+          onOpenConnections={() => setActiveSection('connections')}
+          onOpenMessages={() => setActiveSection('messages')}
+        />
+      )}
+
+      {activeSection === 'products' && (
+        <ProductManagementView onNavigate={setActiveSection} />
+      )}
+
+      {activeSection === 'connections' && (
+        <ConnectionsView
+          onOpenDiscover={() => setActiveSection('discover')}
+          onOpenMessages={() => setActiveSection('messages')}
+        />
+      )}
+
+      {activeSection === 'growth' && (
+        <BusinessGrowthView onNavigate={setActiveSection} />
+      )}
+
+      {activeSection === 'messages' && <MessagesView />}
+
+      {activeSection === 'notifications' && (
+        <NotificationsView onNavigate={setActiveSection} />
+      )}
+
+      {activeSection === 'account' && (
+        <AccountView onNavigate={setActiveSection} />
+      )}
+
+      {activeSection === 'workspace' && (
+        <div className="space-y-6">
+          {activeRole === 'creator' ? (
+            <CreatorWorkspaceView onNavigate={setActiveSection} />
+          ) : activeRole === 'customer' ? (
+            <CustomerWorkspaceView onNavigate={setActiveSection} />
+          ) : (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-4">
+              <div>
+                <p className="text-xs font-medium text-emerald-700">
+                  Business Profile &amp; Role Management
+                </p>
+                <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+                  Workspace &amp; Business Profiles
+                </h1>
+                <p className="mt-1 text-sm text-slate-600">
+                  Manage your active Growvia role and your business profiles,
+                  locations, delivery methods, and verification details.
+                </p>
+              </div>
+
+              {isOnboardingComplete && assignedRoles.length > 0 && (
+                <RoleSwitcher />
+              )}
+
+              {isOnboardingComplete &&
+                activeRoleIsAssigned &&
+                isBusinessProfileEligibleRole(profile?.active_role) && (
+                  <BusinessProfilePanel />
+                )}
+            </section>
+          )}
+        </div>
+      )}
+    </AppShell>
+  );
+}

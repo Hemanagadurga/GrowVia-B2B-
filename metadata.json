@@ -1,0 +1,6 @@
+{
+  "name": "Growvia",
+  "description": "Growvia business networking, product discovery, wholesale commerce, digital storefronts, and collaboration platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
