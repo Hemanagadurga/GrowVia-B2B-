@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import type { AppSection } from '../../types/growviaApp';
 import { AccountView } from '../account/AccountView';
@@ -23,7 +24,11 @@ export function AuthenticatedHome() {
   const { profile, assignedRoles } = useAuth();
   const { activeBusiness, roleBusinessProfiles } = useBusinesses();
   const { retailerRequests, wholesalerRequests } = useDemoMarketplace();
+
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
+  const [retailerWorkspaceTab, setRetailerWorkspaceTab] = useState<
+    'overview' | 'profile'
+  >('overview');
 
   const isOnboardingComplete = profile?.onboarding_complete === true;
   const activeRoleIsAssigned =
@@ -31,6 +36,7 @@ export function AuthenticatedHome() {
     assignedRoles.some((assignment) => assignment.role === profile?.active_role);
 
   const activeRole = profile?.active_role ?? null;
+
   const pendingCount =
     activeRole === 'wholesaler'
       ? activeBusiness?.role === 'wholesaler'
@@ -99,7 +105,39 @@ export function AuthenticatedHome() {
 
       {activeSection === 'workspace' && (
         <div className="space-y-6">
-          {activeRole === 'creator' ? (
+          {activeRole === 'retailer' ? (
+            <>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  onClick={() => setRetailerWorkspaceTab('overview')}
+                  className={`rounded-xl px-5 py-3 text-sm font-semibold transition-colors ${
+                    retailerWorkspaceTab === 'overview'
+                      ? 'bg-emerald-600 text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  Overview
+                </button>
+
+                <button
+                  onClick={() => setRetailerWorkspaceTab('profile')}
+                  className={`rounded-xl px-5 py-3 text-sm font-semibold transition-colors ${
+                    retailerWorkspaceTab === 'profile'
+                      ? 'bg-emerald-600 text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  Business Profile
+                </button>
+              </div>
+
+              {retailerWorkspaceTab === 'overview' ? (
+                <RoleDashboard onNavigate={setActiveSection} />
+              ) : (
+                <BusinessProfilePanel />
+              )}
+            </>
+          ) : activeRole === 'creator' ? (
             <CreatorWorkspaceView onNavigate={setActiveSection} />
           ) : activeRole === 'customer' ? (
             <CustomerWorkspaceView onNavigate={setActiveSection} />

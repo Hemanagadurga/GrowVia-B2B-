@@ -1,3 +1,4 @@
+
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -12,7 +13,6 @@ import {
   Package,
   Plus,
   Search,
-  Sparkles,
   TrendingUp,
   UserCircle2,
   X,
@@ -48,12 +48,15 @@ export function AppShell({
     switchActiveRole,
     signOut,
   } = useAuth();
+
   const {
     activeBusiness,
     roleBusinessProfiles,
     selectActiveBusiness,
   } = useBusinesses();
+
   const { discoverProducts, discoverSuppliers } = useDemoMarketplace();
+
   const {
     feedPosts,
     conversations,
@@ -73,6 +76,7 @@ export function AppShell({
   const notifWrapperRef = useRef<HTMLDivElement | null>(null);
 
   const activeRole = parseGrowviaRole(profile?.active_role);
+
   const displayName =
     profile?.display_name?.trim() ||
     (typeof user?.user_metadata?.display_name === 'string'
@@ -101,6 +105,7 @@ export function AppShell({
       badge?: number;
     }> = [
       { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
+      { id: 'workspace', label: workspaceLabel, icon: Building2 },
       { id: 'discover', label: 'Explore', icon: Compass },
       { id: 'create', label: 'Create', icon: Plus },
       {
@@ -116,7 +121,7 @@ export function AppShell({
     }
 
     items.push(
-      { id: 'growth', label: 'Business Growth', icon: TrendingUp },
+      { id: 'growth', label: 'Feed', icon: TrendingUp },
       {
         id: 'messages',
         label: 'Messages',
@@ -138,6 +143,7 @@ export function AppShell({
     supportsProductsNav,
     unreadMessagesCount,
     unreadNotificationsCount,
+    workspaceLabel,
   ]);
 
   const searchResults = useMemo(() => {
@@ -189,7 +195,7 @@ export function AppShell({
         matches.push({
           id: `sr-post-${post.id}`,
           title: post.title,
-          subtitle: `Business Growth · ${post.business_name}`,
+          subtitle: `Feed · ${post.business_name}`,
           target: 'growth',
         });
       }
@@ -212,17 +218,25 @@ export function AppShell({
     }
 
     return matches;
-  }, [conversations, discoverProducts, discoverSuppliers, feedPosts, globalSearch]);
+  }, [
+    conversations,
+    discoverProducts,
+    discoverSuppliers,
+    feedPosts,
+    globalSearch,
+  ]);
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
       const target = event.target as Node;
+
       if (
         searchWrapperRef.current &&
         !searchWrapperRef.current.contains(target)
       ) {
         setSearchFocused(false);
       }
+
       if (
         notifWrapperRef.current &&
         !notifWrapperRef.current.contains(target)
@@ -230,6 +244,7 @@ export function AppShell({
         setNotifPopoverOpen(false);
       }
     }
+
     function handleEsc(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setSearchFocused(false);
@@ -237,8 +252,10 @@ export function AppShell({
         setMobileMenuOpen(false);
       }
     }
+
     document.addEventListener('mousedown', handleOutsideClick);
     window.addEventListener('keydown', handleEsc);
+
     return () => {
       document.removeEventListener('mousedown', handleOutsideClick);
       window.removeEventListener('keydown', handleEsc);
@@ -287,7 +304,9 @@ export function AppShell({
             <label htmlFor="growvia-global-search" className="sr-only">
               Search products, businesses, updates, or conversations
             </label>
+
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+
             <input
               id="growvia-global-search"
               type="search"
@@ -341,6 +360,7 @@ export function AppShell({
                 <label htmlFor="topbar-role-select" className="sr-only">
                   Active role
                 </label>
+
                 <select
                   id="topbar-role-select"
                   value={activeRole ?? ''}
@@ -359,6 +379,7 @@ export function AppShell({
                     </option>
                   ))}
                 </select>
+
                 {switchingRole && (
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
                 )}
@@ -371,6 +392,7 @@ export function AppShell({
                   <label htmlFor="topbar-biz-select" className="sr-only">
                     Active business
                   </label>
+
                   <select
                     id="topbar-biz-select"
                     value={activeBusiness?.id ?? ''}
@@ -409,6 +431,7 @@ export function AppShell({
                     <span className="text-xs font-semibold text-slate-900">
                       Notifications ({unreadNotificationsCount} unread)
                     </span>
+
                     <button
                       type="button"
                       onClick={markAllNotificationsRead}
@@ -436,6 +459,7 @@ export function AppShell({
                           >
                             {item.title}
                           </p>
+
                           <p className="mt-0.5 text-[11px] text-slate-500 line-clamp-2">
                             {item.body}
                           </p>
@@ -478,6 +502,7 @@ export function AppShell({
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeSection === item.id;
+
               return (
                 <button
                   key={item.id}
@@ -498,6 +523,7 @@ export function AppShell({
                     />
                     <span className="truncate">{item.label}</span>
                   </span>
+
                   {typeof item.badge === 'number' && item.badge > 0 && (
                     <span className="text-[11px] font-bold text-emerald-800 tabular-nums shrink-0">
                       ({item.badge})
@@ -514,6 +540,7 @@ export function AppShell({
               <p className="font-semibold text-slate-900">
                 {activeRole ? GROWVIA_ROLE_LABELS[activeRole] : 'Member'}
               </p>
+
               {activeBusiness && (
                 <p className="mt-1 text-[11px] text-slate-500 truncate">
                   {activeBusiness.business_name}
@@ -544,12 +571,14 @@ export function AppShell({
               className="fixed inset-0 bg-slate-950/50"
               onClick={() => setMobileMenuOpen(false)}
             />
+
             <div className="relative z-10 flex w-72 max-w-[85vw] flex-col justify-between bg-white p-5 shadow-xl">
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-bold tracking-tight text-slate-900">
                     Growvia
                   </span>
+
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
@@ -568,6 +597,7 @@ export function AppShell({
                     >
                       Active role
                     </label>
+
                     <select
                       id="mobile-role-select"
                       value={activeRole ?? ''}
@@ -593,6 +623,7 @@ export function AppShell({
                   {navItems.map((item) => {
                     const Icon = item.icon;
                     const active = activeSection === item.id;
+
                     return (
                       <button
                         key={item.id}
@@ -608,6 +639,7 @@ export function AppShell({
                           <Icon className="h-4 w-4" />
                           <span>{item.label}</span>
                         </span>
+
                         {typeof item.badge === 'number' && item.badge > 0 && (
                           <span className="text-[11px] font-bold text-emerald-800 tabular-nums">
                             ({item.badge})
