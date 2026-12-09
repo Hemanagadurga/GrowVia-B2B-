@@ -18,7 +18,10 @@ import { RoleSwitcher } from '../roles/RoleSwitcher';
 import { CreatorWorkspaceView } from '../workspace/CreatorWorkspaceView';
 import { CustomerWorkspaceView } from '../workspace/CustomerWorkspaceView';
 import { RoleDashboard } from '../workspace/RoleDashboard';
+import { StorefrontWorkspaceView } from '../storefront/StorefrontWorkspaceView';
 import { useAuth } from './AuthContext';
+
+type RetailerWorkspaceTab = 'overview' | 'profile' | 'storefront';
 
 export function AuthenticatedHome() {
   const { profile, assignedRoles } = useAuth();
@@ -26,14 +29,15 @@ export function AuthenticatedHome() {
   const { retailerRequests, wholesalerRequests } = useDemoMarketplace();
 
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
-  const [retailerWorkspaceTab, setRetailerWorkspaceTab] = useState<
-    'overview' | 'profile'
-  >('overview');
+  const [retailerWorkspaceTab, setRetailerWorkspaceTab] =
+    useState<RetailerWorkspaceTab>('overview');
 
   const isOnboardingComplete = profile?.onboarding_complete === true;
   const activeRoleIsAssigned =
     Boolean(profile?.active_role) &&
-    assignedRoles.some((assignment) => assignment.role === profile?.active_role);
+    assignedRoles.some(
+      (assignment) => assignment.role === profile?.active_role
+    );
 
   const activeRole = profile?.active_role ?? null;
 
@@ -41,21 +45,27 @@ export function AuthenticatedHome() {
     activeRole === 'wholesaler'
       ? activeBusiness?.role === 'wholesaler'
         ? wholesalerRequests.filter(
-            (r) =>
-              r.supplier_id === activeBusiness.id && r.status === 'pending'
+            (request) =>
+              request.supplier_id === activeBusiness.id &&
+              request.status === 'pending'
           ).length
         : 0
       : activeRole === 'retailer'
         ? roleBusinessProfiles.length > 0 && !activeBusiness
           ? 0
           : retailerRequests.filter(
-              (r) =>
-                (r.retailer_business_id ?? null) ===
+              (request) =>
+                (request.retailer_business_id ?? null) ===
                   (activeBusiness?.role === 'retailer'
                     ? activeBusiness.id
-                    : null) && r.status === 'pending'
+                    : null) && request.status === 'pending'
             ).length
         : 0;
+
+  const canManageBusinessStorefront =
+    isOnboardingComplete &&
+    activeRoleIsAssigned &&
+    isBusinessProfileEligibleRole(profile?.active_role);
 
   return (
     <AppShell
@@ -109,6 +119,7 @@ export function AuthenticatedHome() {
             <>
               <div className="flex flex-wrap gap-3">
                 <button
+                  type="button"
                   onClick={() => setRetailerWorkspaceTab('overview')}
                   className={`rounded-xl px-5 py-3 text-sm font-semibold transition-colors ${
                     retailerWorkspaceTab === 'overview'
@@ -120,6 +131,7 @@ export function AuthenticatedHome() {
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setRetailerWorkspaceTab('profile')}
                   className={`rounded-xl px-5 py-3 text-sm font-semibold transition-colors ${
                     retailerWorkspaceTab === 'profile'
@@ -129,12 +141,30 @@ export function AuthenticatedHome() {
                 >
                   Business Profile
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRetailerWorkspaceTab('storefront')}
+                  className={`rounded-xl px-5 py-3 text-sm font-semibold transition-colors ${
+                    retailerWorkspaceTab === 'storefront'
+                      ? 'bg-emerald-600 text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  My Digital Storefront
+                </button>
               </div>
 
-              {retailerWorkspaceTab === 'overview' ? (
+              {retailerWorkspaceTab === 'overview' && (
                 <RoleDashboard onNavigate={setActiveSection} />
-              ) : (
+              )}
+
+              {retailerWorkspaceTab === 'profile' && (
                 <BusinessProfilePanel />
+              )}
+
+              {retailerWorkspaceTab === 'storefront' && (
+                <StorefrontWorkspaceView />
               )}
             </>
           ) : activeRole === 'creator' ? (
@@ -142,30 +172,30 @@ export function AuthenticatedHome() {
           ) : activeRole === 'customer' ? (
             <CustomerWorkspaceView onNavigate={setActiveSection} />
           ) : (
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-4">
-              <div>
-                <p className="text-xs font-medium text-emerald-700">
-                  Business Profile &amp; Role Management
-                </p>
-                <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-                  Workspace &amp; Business Profiles
-                </h1>
-                <p className="mt-1 text-sm text-slate-600">
-                  Manage your active Growvia role and your business profiles,
-                  locations, delivery methods, and verification details.
-                </p>
-              </div>
+            <div className="space-y-6">
+              <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+                <div>
+                  <p className="text-xs font-medium text-emerald-700">
+                    Business Profile &amp; Role Management
+                  </p>
+                  <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+                    Workspace &amp; Business Profiles
+                  </h1>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Manage your active Growvia role and your business profiles,
+                    locations, delivery methods, and verification details.
+                  </p>
+                </div>
 
-              {isOnboardingComplete && assignedRoles.length > 0 && (
-                <RoleSwitcher />
-              )}
-
-              {isOnboardingComplete &&
-                activeRoleIsAssigned &&
-                isBusinessProfileEligibleRole(profile?.active_role) && (
-                  <BusinessProfilePanel />
+                {isOnboardingComplete && assignedRoles.length > 0 && (
+                  <RoleSwitcher />
                 )}
-            </section>
+
+                {canManageBusinessStorefront && <BusinessProfilePanel />}
+              </section>
+
+              {canManageBusinessStorefront && <StorefrontWorkspaceView />}
+            </div>
           )}
         </div>
       )}
