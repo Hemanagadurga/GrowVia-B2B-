@@ -3,9 +3,9 @@ import apparelImg from '../../assets/images/wholesale_cotton_apparel_17967271239
 import packagingImg from '../../assets/images/wholesale_packaging_boxes_1796727124779.jpg';
 import kitchenwareImg from '../../assets/images/wholesale_brass_kitchenware_1796727125938.jpg';
 import lightingImg from '../../assets/images/wholesale_led_lighting_1796727125501.jpg';
-import heroShowroomImg from '../../assets/images/growvia_hero_marketplace_1796728991345.jpg';
-import manufacturingHubImg from '../../assets/images/growvia_manufacturing_hub_1796728991871.jpg';
-import retailBoutiqueImg from '../../assets/images/growvia_retail_collaboration_1796728990749.jpg';
+import heroShowroomImg from '../../assets/images/wholesale_brass_kitchenware_1796727125938.jpg';
+import manufacturingHubImg from '../../assets/images/wholesale_led_lighting_1796727125501.jpg';
+import retailBoutiqueImg from '../../assets/images/wholesale_cotton_apparel_1796727123980.jpg';
 import type {
   CollaborationOpportunity,
   CollaborationRequest,

@@ -1,4 +1,7 @@
 import { type FormEvent, useState } from 'react';
+import heroShowroomImg from '../../assets/images/wholesale_brass_kitchenware_1796727125938.jpg';
+import manufacturingHubImg from '../../assets/images/wholesale_led_lighting_1796727125501.jpg';
+import retailBoutiqueImg from '../../assets/images/wholesale_cotton_apparel_1796727123980.jpg';
 import {
   ArrowRight,
   Building2,
@@ -18,9 +21,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import heroShowroomImg from '../../assets/images/growvia_hero_marketplace_1796728991345.jpg';
-import manufacturingHubImg from '../../assets/images/growvia_manufacturing_hub_1796728991871.jpg';
-import retailBoutiqueImg from '../../assets/images/growvia_retail_collaboration_1796728990749.jpg';
 import type { AuthScreenMode } from '../../types/auth';
 import type { GrowviaRole } from '../../types/growvia';
 import type { PublicRoute } from '../../types/growviaApp';
