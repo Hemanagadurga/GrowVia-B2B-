@@ -324,11 +324,9 @@ export function AppShell({
       onBack();
       return;
     }
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      window.history.back();
-    } else {
-      onNavigate('dashboard');
-    }
+    // Growvia history never leaves the app, so fall back to the home screen
+    // instead of a raw window.history.back() that would exit the site.
+    onNavigate('dashboard');
   }
 
   function navigateAndClose(section: AppSection) {
