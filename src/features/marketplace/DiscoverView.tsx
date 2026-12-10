@@ -19,6 +19,7 @@ import {
 import type { DemoProduct, DemoSupplier } from '../../types/demoMarketplace';
 import { parseGrowviaRole } from '../../types/growvia';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
+import { useDetailRoute, useScreenState } from '../navigation/NavigationContext';
 import { useAuth } from '../auth/AuthContext';
 import { useBusinesses } from '../businesses/BusinessContext';
 import { GROWVIA_ROLE_LABELS } from '../onboarding/activityDefinitions';
@@ -149,24 +150,57 @@ export function DiscoverView({
     startOrOpenConversation,
   } = useGrowviaApp();
 
-  const [catalogLens, setCatalogLens] = useState<CatalogLens>('wholesale');
+  const [catalogLens, setCatalogLens] = useScreenState<CatalogLens>(
+    'explore.catalogLens',
+    'wholesale'
+  );
   const [businessRoleFilter, setBusinessRoleFilter] =
-    useState<BusinessRoleFilter>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [locationFilter, setLocationFilter] = useState('all');
-  const [localFirstOnly, setLocalFirstOnly] = useState(false);
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+    useScreenState<BusinessRoleFilter>('explore.businessRoleFilter', 'all');
+  const [searchQuery, setSearchQuery] = useScreenState('explore.searchQuery', '');
+  const [categoryFilter, setCategoryFilter] = useScreenState('explore.categoryFilter', 'all');
+  const [locationFilter, setLocationFilter] = useScreenState('explore.locationFilter', 'all');
+  const [localFirstOnly, setLocalFirstOnly] = useScreenState(
+    'explore.localFirstOnly',
+    false
+  );
+  const [sourceFilter, setSourceFilter] = useScreenState<SourceFilter>(
+    'explore.sourceFilter',
+    'all'
+  );
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareNotice, setCompareNotice] = useState<string | null>(null);
-  const [selectedBusinessPreview, setSelectedBusinessPreview] =
-    useState<DiscoverableBusiness | null>(null);
 
-  const [modalSelection, setModalSelection] = useState<{
+  // Business previews and product details are real history entries, so Back
+  // closes them and returns to the exact Explore results the user left.
+  const businessPreview = useDetailRoute<DiscoverableBusiness>('business-preview');
+  const selectedBusinessPreview = businessPreview.payload;
+  const setSelectedBusinessPreview = (next: DiscoverableBusiness | null) => {
+    if (next) {
+      businessPreview.open(next);
+    } else {
+      businessPreview.close();
+    }
+  };
+
+  const productDetail = useDetailRoute<{
     supplier: DemoSupplier;
     product: DemoProduct | null;
     initialTab: 'product' | 'profile';
-  } | null>(null);
+  }>('product');
+  const modalSelection = productDetail.payload;
+  const setModalSelection = (
+    next: {
+      supplier: DemoSupplier;
+      product: DemoProduct | null;
+      initialTab: 'product' | 'profile';
+    } | null
+  ) => {
+    if (next) {
+      productDetail.open(next);
+    } else {
+      productDetail.close();
+    }
+  };
 
   const preferredLocationText =
     activeBusiness?.location?.trim() ||
