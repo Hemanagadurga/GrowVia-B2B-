@@ -6,11 +6,14 @@ import {
   ChevronDown,
   ChevronUp,
   FileText,
+  Heart,
   Image as ImageIcon,
   Loader2,
   Megaphone,
+  MessageSquare,
   Package,
   Plus,
+  Star,
   Tag,
   X,
 } from 'lucide-react';
@@ -26,17 +29,27 @@ import type { AppSection, FeedPostType } from '../../types/growviaApp';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
 import { useAuth } from '../auth/AuthContext';
 import { useBusinesses } from '../businesses/BusinessContext';
+import { BackButton } from '../common/BackButton';
 import { DEMO_PRODUCT_IMAGE_PRESETS } from '../marketplace/demoMarketplaceSeed';
 import { ProductPhotoCaptureField } from '../marketplace/ProductPhotoCaptureField';
 import { GROWVIA_ROLE_LABELS } from '../onboarding/activityDefinitions';
 
 interface CreatePublishViewProps {
   onNavigate: (section: AppSection) => void;
+  onBack?: () => void;
 }
 
-type PublishCategory = 'post' | 'product' | 'offer' | 'promotion' | 'collaboration';
+type PublishCategory =
+  | 'post'
+  | 'product'
+  | 'offer'
+  | 'promotion'
+  | 'collaboration'
+  | 'customer_photo'
+  | 'customer_appreciation'
+  | 'customer_feedback';
 
-export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
+export function CreatePublishView({ onNavigate, onBack }: CreatePublishViewProps) {
   const { profile } = useAuth();
   const { activeBusiness } = useBusinesses();
   const {
@@ -46,11 +59,13 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
   } = useGrowviaApp();
 
   const activeRole = profile?.active_role ?? 'retailer';
+  const isCustomer = activeRole === 'customer';
   const roleLabel =
     GROWVIA_ROLE_LABELS[activeRole as keyof typeof GROWVIA_ROLE_LABELS] ||
     'Business';
 
   const canListCatalogProduct =
+    activeRole === 'retailer' ||
     activeRole === 'wholesaler' ||
     activeRole === 'seller' ||
     activeRole === 'manufacturer';
@@ -62,15 +77,29 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
     activeRole === 'retailer';
 
   const [category, setCategory] = useState<PublishCategory>(() =>
-    canListCatalogProduct ? 'product' : 'post'
+    isCustomer ? 'customer_photo' : canListCatalogProduct ? 'product' : 'post'
   );
 
-  // Post / Offer / Promotion state
-  const [postType] = useState<FeedPostType>('promotion');
+  // Keep category aligned if role changes while mounted
+  useEffect(() => {
+    if (isCustomer) {
+      setCategory('customer_photo');
+    } else if (
+      category === 'customer_photo' ||
+      category === 'customer_appreciation' ||
+      category === 'customer_feedback'
+    ) {
+      setCategory(canListCatalogProduct ? 'product' : 'post');
+    }
+  }, [canListCatalogProduct, isCustomer]);
+
+  // Post / Offer / Promotion / Customer share state
+  const [postType] = useState<FeedPostType>('update');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [offerBadge, setOfferBadge] = useState('');
   const [linkedProduct, setLinkedProduct] = useState('');
+  const [optionalRating, setOptionalRating] = useState<number>(0);
   const [imageUrl, setImageUrl] = useState('');
   const [postPhotoDataUrl, setPostPhotoDataUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -145,7 +174,52 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    if (category === 'post' || category === 'offer' || category === 'promotion') {
+    if (
+      category === 'customer_photo' ||
+      category === 'customer_appreciation' ||
+      category === 'customer_feedback'
+    ) {
+      const badgeLabel =
+        category === 'customer_photo'
+          ? 'Experience Share'
+          : category === 'customer_appreciation'
+            ? 'Customer Appreciation'
+            : optionalRating > 0
+              ? `Customer Feedback · ${optionalRating}/5 ★`
+              : 'Customer Feedback';
+
+      const displayName =
+        profile?.display_name?.trim() || 'Growvia Customer';
+
+      const res = createFeedPost({
+        post_type: 'update',
+        title,
+        body,
+        offer_badge: badgeLabel,
+        linked_product_name: linkedProduct,
+        image_url: postPhotoDataUrl || imageUrl.trim() || null,
+        business_id: null,
+        business_name: displayName,
+        location: 'Community Share',
+        author_role: 'customer',
+      });
+
+      if (!res.ok) {
+        setErrorMsg(res.errorMessage ?? 'Unable to share post.');
+        return;
+      }
+      setSuccessMsg('Shared with the Growvia community and Home feed.');
+      setTitle('');
+      setBody('');
+      setLinkedProduct('');
+      setOptionalRating(0);
+      setImageUrl('');
+      setPostPhotoDataUrl(null);
+    } else if (
+      category === 'post' ||
+      category === 'offer' ||
+      category === 'promotion'
+    ) {
       const pType: FeedPostType =
         category === 'offer'
           ? 'offer'
@@ -186,12 +260,13 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
       }
 
       if (
+        activeBusiness.role !== 'retailer' &&
         activeBusiness.role !== 'wholesaler' &&
         activeBusiness.role !== 'seller' &&
         activeBusiness.role !== 'manufacturer'
       ) {
         setErrorMsg(
-          'Switch to a Wholesaler, Seller, or Manufacturer business profile to publish catalog products.'
+          'Switch to a Retailer, Wholesaler, Seller, or Manufacturer business profile to publish catalog products.'
         );
         return;
       }
@@ -277,36 +352,76 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
     }
   }
 
+  const isCustomerShareMode =
+    category === 'customer_photo' ||
+    category === 'customer_appreciation' ||
+    category === 'customer_feedback';
+
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
+      <div className="flex items-center justify-between gap-2">
+        <BackButton
+          label="Back"
+          onClick={onBack ?? (() => onNavigate('dashboard'))}
+        />
+      </div>
+
       {/* Header Banner */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 space-y-4">
         <div className="space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-            Add to Business
+            {isCustomer ? 'Add / Share with Growvia' : 'Add to Business'}
           </p>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Add a product, create an offer, or share a business update
+            {isCustomer
+              ? 'Share a product photo, appreciate a shop, or add feedback'
+              : 'Add a product, create an offer, or share a business update'}
           </h1>
           <p className="text-sm text-slate-600 max-w-2xl">
-            Capture product photos from your phone camera or gallery, announce
-            deals to your Growvia Home feed, or invite creators to collaborate.
+            {isCustomer
+              ? 'Upload an unboxing or storefront photo, highlight a business you enjoyed, or leave optional written feedback—no review is required.'
+              : 'Capture product photos from your phone camera or gallery, announce deals to your Growvia Home feed, or invite creators to collaborate.'}
           </p>
         </div>
 
         {/* Category Selector Tabs (scrollable on mobile, 44px touch targets) */}
         <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
-          {[
-            ...(canListCatalogProduct
-              ? [{ id: 'product', label: 'Product & Photo', icon: Package }]
-              : []),
-            { id: 'post', label: 'Business Update', icon: FileText },
-            { id: 'offer', label: 'Create Offer', icon: Tag },
-            { id: 'promotion', label: 'Promotion', icon: Megaphone },
-            ...(canPublishCollabBrief
-              ? [{ id: 'collaboration', label: 'Collab Brief', icon: Briefcase }]
-              : []),
-          ].map((item) => {
+          {(isCustomer
+            ? [
+                {
+                  id: 'customer_photo',
+                  label: 'Photo & Experience',
+                  icon: Camera,
+                },
+                {
+                  id: 'customer_appreciation',
+                  label: 'Appreciation',
+                  icon: Heart,
+                },
+                {
+                  id: 'customer_feedback',
+                  label: 'Feedback / Review (Optional)',
+                  icon: MessageSquare,
+                },
+              ]
+            : [
+                ...(canListCatalogProduct
+                  ? [{ id: 'product', label: 'Product & Photo', icon: Package }]
+                  : []),
+                { id: 'post', label: 'Business Update', icon: FileText },
+                { id: 'offer', label: 'Create Offer', icon: Tag },
+                { id: 'promotion', label: 'Promotion', icon: Megaphone },
+                ...(canPublishCollabBrief
+                  ? [
+                      {
+                        id: 'collaboration',
+                        label: 'Collab Brief',
+                        icon: Briefcase,
+                      },
+                    ]
+                  : []),
+              ]
+          ).map((item) => {
             const Icon = item.icon;
             const active = category === item.id;
             return (
@@ -345,27 +460,48 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
         {successMsg && (
           <div
             role="status"
-            className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-900 flex items-center gap-2"
+            className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-900 flex flex-wrap items-center justify-between gap-3"
           >
-            <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
-            <span>{successMsg}</span>
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+              <span>{successMsg}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('dashboard')}
+              className="inline-flex min-h-[34px] items-center rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              View on Home
+            </button>
           </div>
         )}
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
-          {(category === 'post' || category === 'offer' || category === 'promotion') && (
+          {(category === 'post' ||
+            category === 'offer' ||
+            category === 'promotion' ||
+            isCustomerShareMode) && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Headline <span className="text-rose-700">*</span>
+                    {isCustomerShareMode ? 'Share Title' : 'Headline'}{' '}
+                    <span className="text-rose-700">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. New Organic Spices Harvest Arriving This Week"
+                    placeholder={
+                      category === 'customer_appreciation'
+                        ? 'e.g. Loved the brassware packaging from CraftHome'
+                        : category === 'customer_feedback'
+                          ? 'e.g. Quick delivery & genuine cotton texture'
+                          : isCustomerShareMode
+                            ? 'e.g. Unboxing my local spice order'
+                            : 'e.g. New Organic Spices Harvest Arriving This Week'
+                    }
                     className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
                   />
                 </div>
@@ -383,21 +519,59 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
                     />
                   </div>
                 )}
-                {category === 'promotion' && (
+                {(category === 'promotion' || isCustomerShareMode) && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Featured Product / SKU Name
+                      {isCustomerShareMode
+                        ? 'Product or Shop Name (Optional)'
+                        : 'Featured Product / SKU Name'}
                     </label>
                     <input
                       type="text"
                       value={linkedProduct}
                       onChange={(e) => setLinkedProduct(e.target.value)}
-                      placeholder="e.g. Premium Byadagi Chilli Powder"
+                      placeholder={
+                        isCustomerShareMode
+                          ? 'e.g. CraftHome Direct or Brass Tiffin Box'
+                          : 'e.g. Premium Byadagi Chilli Powder'
+                      }
                       className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
                     />
                   </div>
                 )}
               </div>
+
+              {category === 'customer_feedback' && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Optional Rating (leave unset if just sharing a note)
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() =>
+                          setOptionalRating((prev) =>
+                            prev === star ? 0 : star
+                          )
+                        }
+                        aria-label={`Rate ${star} out of 5`}
+                        aria-pressed={optionalRating >= star}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-amber-50"
+                      >
+                        <Star
+                          className={`h-4 w-4 ${
+                            optionalRating >= star
+                              ? 'fill-amber-500 text-amber-500'
+                              : 'text-slate-300'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -405,7 +579,13 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
                     ? 'Offer Details'
                     : category === 'promotion'
                       ? 'Promotion Details'
-                      : 'Business Update Details'}{' '}
+                      : category === 'customer_appreciation'
+                        ? 'Appreciation Note'
+                        : category === 'customer_feedback'
+                          ? 'Your Experience or Feedback'
+                          : category === 'customer_photo'
+                            ? 'Caption / Story'
+                            : 'Business Update Details'}{' '}
                   <span className="text-rose-700">*</span>
                 </label>
                 <textarea
@@ -413,7 +593,11 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
                   rows={4}
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
-                  placeholder="Share details about your stock, wholesale terms, business milestone, or commercial proposition..."
+                  placeholder={
+                    isCustomerShareMode
+                      ? 'Share what you liked about this product or local business...'
+                      : 'Share details about your stock, wholesale terms, business milestone, or commercial proposition...'
+                  }
                   className="w-full rounded-xl border border-slate-300 p-3.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
                 />
               </div>
@@ -773,7 +957,7 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
           <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-2">
             <button
               type="button"
-              onClick={() => onNavigate('dashboard')}
+              onClick={onBack ?? (() => onNavigate('dashboard'))}
               className="inline-flex min-h-[46px] sm:min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
@@ -799,7 +983,13 @@ export function CreatePublishView({ onNavigate }: CreatePublishViewProps) {
                         ? 'Share Business Update'
                         : category === 'promotion'
                           ? 'Share Promotion'
-                          : 'Publish Collab Brief'}
+                          : category === 'customer_photo'
+                            ? 'Share Photo'
+                            : category === 'customer_appreciation'
+                              ? 'Share Appreciation'
+                              : category === 'customer_feedback'
+                                ? 'Share Feedback'
+                                : 'Publish Collab Brief'}
               </span>
             </button>
           </div>

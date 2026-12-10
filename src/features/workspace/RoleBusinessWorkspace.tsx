@@ -95,7 +95,9 @@ export function RoleBusinessWorkspace({
   const activeBusinessIdRef = useRef(business.id);
 
   const hasCatalogTab =
-    business.role === 'seller' || business.role === 'manufacturer';
+    business.role === 'retailer' ||
+    business.role === 'seller' ||
+    business.role === 'manufacturer';
 
   const tabs = useMemo<ReadonlyArray<{ id: RoleSectionTab; label: string }>>(() => {
     const base: { id: RoleSectionTab; label: string }[] = [
@@ -105,7 +107,11 @@ export function RoleBusinessWorkspace({
       base.push({
         id: 'products',
         label:
-          business.role === 'manufacturer' ? 'OEM Products' : 'Storefront Products',
+          business.role === 'manufacturer'
+            ? 'OEM Products'
+            : business.role === 'retailer'
+              ? 'Retail Products'
+              : 'Storefront Products',
       });
     }
     base.push(
@@ -453,7 +459,9 @@ export function RoleBusinessWorkspace({
           )}
 
           {activeTab === 'products' &&
-            (business.role === 'seller' || business.role === 'manufacturer') && (
+            (business.role === 'retailer' ||
+              business.role === 'seller' ||
+              business.role === 'manufacturer') && (
               <RoleCatalogSection
                 business={business}
                 role={business.role}

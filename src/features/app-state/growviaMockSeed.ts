@@ -490,8 +490,10 @@ export const DEFAULT_CREATOR_PORTFOLIO: CreatorPortfolioData = {
 
 export const DEFAULT_CUSTOMER_PREFERENCES: CustomerPreferencesData = {
   preferred_city: 'Bengaluru, Karnataka',
-  interests: ['Home & Kitchenware', 'Grocery & Spices', 'Apparel & Textiles'],
+  interests: [],
   saved_supplier_ids: ['demo-supplier-deccan-spice', 'demo-supplier-moradabad-metals'],
+  category_prompt_skipped: false,
+  category_selection_saved: false,
 };
 
 export const GROWVIA_SHOWCASE_IMAGES = {

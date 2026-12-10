@@ -14,6 +14,8 @@ import { DemoMarketplaceProvider } from './features/marketplace/DemoMarketplaceC
 import { OnboardingScreen } from './features/onboarding/OnboardingScreen';
 import { PublicSite } from './features/public/PublicSite';
 import PublicStorefrontPage from './features/storefront/PublicStorefrontPage';
+import PublicRoleWebsitePage from './features/website/PublicRoleWebsitePage';
+import { parseRoleWebsiteRoute } from './features/website/roleWebsiteService';
 interface ErrorBoundaryState {
   hasError: boolean;
 }
@@ -118,8 +120,8 @@ function ProfileRecoveryScreen({
 }
 
 /**
- * Handles storefront URLs before normal authentication routing.
- * This allows public storefront visitors to browse without signing in.
+ * Handles public role marketplace and storefront URLs before normal authentication routing.
+ * This allows public visitors to browse without signing in.
  */
 function GrowviaAppContent() {
   const {
@@ -135,6 +137,16 @@ function GrowviaAppContent() {
   } = useAuth();
 
   const pathname = window.location.pathname;
+  const roleWebsiteRoute = parseRoleWebsiteRoute(pathname);
+  if (roleWebsiteRoute) {
+    return (
+      <PublicRoleWebsitePage
+        role={roleWebsiteRoute.role}
+        initialProductId={roleWebsiteRoute.productId}
+      />
+    );
+  }
+
   const storefrontMatch = pathname.match(/^\/store\/([^/]+)\/?$/);
 
   if (storefrontMatch) {

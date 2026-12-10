@@ -27,9 +27,11 @@ import { ManageableProductCard } from '../marketplace/ManageableProductCard';
 import { ProductPhotoCaptureField } from '../marketplace/ProductPhotoCaptureField';
 import { useStorefrontSlug } from '../storefront/storefrontSlug';
 
+type CatalogSectionRole = 'retailer' | 'seller' | 'manufacturer';
+
 interface RoleCatalogSectionProps {
   business: BusinessProfile;
-  role: 'seller' | 'manufacturer';
+  role: CatalogSectionRole;
   isPublicPublished: boolean;
   onOpenBusinessInfo?: () => void;
 }
@@ -51,7 +53,7 @@ interface CatalogFormState {
 }
 
 function createEmptyForm(
-  role: 'seller' | 'manufacturer',
+  role: CatalogSectionRole,
   category?: string | null
 ): CatalogFormState {
   const defaultCategory =
@@ -78,7 +80,7 @@ function createEmptyForm(
 
 function formFromItem(
   item: RoleCatalogProduct,
-  role: 'seller' | 'manufacturer'
+  role: CatalogSectionRole
 ): CatalogFormState {
   return {
     name: item.name,
@@ -132,6 +134,7 @@ export function RoleCatalogSection({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const isManufacturer = role === 'manufacturer';
+  const isRetailer = role === 'retailer';
 
   useEffect(() => {
     return () => {
@@ -320,12 +323,16 @@ export function RoleCatalogSection({
           <h4 className="text-base font-semibold text-slate-900">
             {isManufacturer
               ? 'Manufacturer Production & OEM Catalog'
-              : 'Seller Product Catalog'}
+              : isRetailer
+                ? 'Retailer Product Catalog'
+                : 'Seller Product Catalog'}
           </h4>
           <p className="mt-1 text-xs leading-relaxed text-slate-600">
             {isManufacturer
               ? `Publish factory-direct specifications, MOQ batches, availability, and audience visibility for ${business.business_name}.`
-              : `Add products with phone photos, pricing, stock, and visibility for ${business.business_name}.`}
+              : isRetailer
+                ? `Publish retail products with photos, pricing, stock, and visibility for ${business.business_name} and the shared Retailer Website.`
+                : `Add products with phone photos, pricing, stock, and visibility for ${business.business_name}.`}
           </p>
         </div>
 
@@ -336,7 +343,13 @@ export function RoleCatalogSection({
             className="flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 self-start rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             <Plus className="h-4 w-4" />
-            <span>{isManufacturer ? 'Add OEM line' : 'Add product'}</span>
+            <span>
+              {isManufacturer
+                ? 'Add OEM line'
+                : isRetailer
+                  ? 'Add retail product'
+                  : 'Add product'}
+            </span>
           </button>
         )}
       </div>
@@ -389,7 +402,9 @@ export function RoleCatalogSection({
                 ? 'Edit catalog item'
                 : isManufacturer
                   ? `Add OEM / manufacturing listing to ${business.business_name}`
-                  : `Add storefront product to ${business.business_name}`}
+                  : isRetailer
+                    ? `Add retail product to ${business.business_name}`
+                    : `Add storefront product to ${business.business_name}`}
             </h5>
             <p className="mt-0.5 text-xs text-slate-500">
               Start with product name, price, and visual. Advanced B2B terms,
@@ -738,12 +753,17 @@ export function RoleCatalogSection({
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center space-y-2.5">
           <Package className="mx-auto h-7 w-7 text-slate-400" />
           <p className="text-sm font-semibold text-slate-900">
-            No {isManufacturer ? 'OEM production lines' : 'storefront items'}{' '}
+            No{' '}
+            {isManufacturer
+              ? 'OEM production lines'
+              : isRetailer
+                ? 'retail products'
+                : 'storefront items'}{' '}
             added yet
           </p>
           <p className="text-xs text-slate-600 max-w-md mx-auto">
             Add your first listing for {business.business_name} to showcase it
-            across Discover.
+            across Discover and the shared role marketplace.
           </p>
         </div>
       ) : (

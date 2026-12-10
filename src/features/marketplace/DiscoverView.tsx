@@ -6,22 +6,30 @@ import {
   Check,
   GitCompareArrows,
   Handshake,
+  Heart,
   Loader2,
   MapPin,
   MessageSquare,
   PackageSearch,
   RefreshCw,
   Search,
+  ShoppingBag,
   Sparkles,
   Store,
   X,
 } from 'lucide-react';
 import type { DemoProduct, DemoSupplier } from '../../types/demoMarketplace';
 import { parseGrowviaRole } from '../../types/growvia';
+import type {
+  AppSection,
+  DiscoverCatalogLens,
+  DiscoverFilterState,
+} from '../../types/growviaApp';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
 import { useAuth } from '../auth/AuthContext';
 import { useBusinesses } from '../businesses/BusinessContext';
 import { GROWVIA_ROLE_LABELS } from '../onboarding/activityDefinitions';
+import type { BusinessNavigationTarget } from '../workspace/CustomerWorkspaceView';
 import { useDemoMarketplace } from './DemoMarketplaceContext';
 import { formatWholesaleInr } from './demoMarketplaceService';
 import { ProductCompareModal } from './ProductCompareModal';
@@ -31,21 +39,15 @@ import { SupplierProductModal } from './SupplierProductModal';
 interface DiscoverViewProps {
   onOpenConnections: () => void;
   onOpenMessages?: () => void;
+  onOpenBusinessProfile?: (business: BusinessNavigationTarget) => void;
+  onNavigate?: (section: AppSection) => void;
+  filterState?: DiscoverFilterState;
+  onFilterStateChange?: (next: DiscoverFilterState) => void;
 }
 
-type SourceFilter = 'all' | 'demo' | 'registered';
-type CatalogLens =
-  | 'wholesale'
-  | 'businesses'
-  | 'storefronts'
-  | 'manufacturers'
-  | 'collaborations';
-type BusinessRoleFilter =
-  | 'all'
-  | 'wholesaler'
-  | 'seller'
-  | 'manufacturer'
-  | 'retailer';
+type SourceFilter = DiscoverFilterState['sourceFilter'];
+type CatalogLens = DiscoverCatalogLens;
+type BusinessRoleFilter = DiscoverFilterState['businessRoleFilter'];
 
 interface DiscoverableBusiness {
   id: string;
@@ -124,10 +126,15 @@ const SEEDED_ROLE_BUSINESS_DIRECTORY: Record<string, DiscoverableBusiness> = {
 export function DiscoverView({
   onOpenConnections,
   onOpenMessages,
+  onOpenBusinessProfile,
+  onNavigate,
+  filterState,
+  onFilterStateChange,
 }: DiscoverViewProps) {
   const { user, profile } = useAuth();
   const { activeBusiness, businessProfiles, roleBusinessProfiles } = useBusinesses();
   const activeRole = parseGrowviaRole(profile?.active_role) ?? 'retailer';
+  const isCustomer = activeRole === 'customer';
   const userId = user?.id ?? null;
   const {
     loading,
@@ -147,18 +154,64 @@ export function DiscoverView({
     customerPreferences,
     toggleSavedSupplier,
     startOrOpenConversation,
+    likedProductIds,
+    toggleLikeProduct,
+    addToCart,
   } = useGrowviaApp();
 
-  const [catalogLens, setCatalogLens] = useState<CatalogLens>('wholesale');
-  const [businessRoleFilter, setBusinessRoleFilter] =
-    useState<BusinessRoleFilter>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [locationFilter, setLocationFilter] = useState('all');
-  const [localFirstOnly, setLocalFirstOnly] = useState(false);
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const [localFilters, setLocalFilters] = useState<DiscoverFilterState>(() => ({
+    catalogLens: activeRole === 'customer' ? 'storefronts' : 'wholesale',
+    businessRoleFilter: 'all',
+    searchQuery: '',
+    categoryFilter: 'all',
+    locationFilter: 'all',
+    localFirstOnly: false,
+    sourceFilter: 'all',
+  }));
+
+  const currentFilters = filterState ?? localFilters;
+  const {
+    catalogLens,
+    businessRoleFilter,
+    searchQuery,
+    categoryFilter,
+    locationFilter,
+    localFirstOnly,
+    sourceFilter,
+  } = currentFilters;
+
+  function patchFilters(patch: Partial<DiscoverFilterState>) {
+    const next = { ...currentFilters, ...patch };
+    if (onFilterStateChange) {
+      onFilterStateChange(next);
+    } else {
+      setLocalFilters(next);
+    }
+  }
+
+  const setCatalogLens = (value: CatalogLens) =>
+    patchFilters({ catalogLens: value });
+  const setBusinessRoleFilter = (value: BusinessRoleFilter) =>
+    patchFilters({ businessRoleFilter: value });
+  const setSearchQuery = (value: string) =>
+    patchFilters({ searchQuery: value });
+  const setCategoryFilter = (value: string) =>
+    patchFilters({ categoryFilter: value });
+  const setLocationFilter = (value: string) =>
+    patchFilters({ locationFilter: value });
+  const setLocalFirstOnly = (
+    updater: boolean | ((prev: boolean) => boolean)
+  ) => {
+    const nextVal =
+      typeof updater === 'function' ? updater(localFirstOnly) : updater;
+    patchFilters({ localFirstOnly: nextVal });
+  };
+  const setSourceFilter = (value: SourceFilter) =>
+    patchFilters({ sourceFilter: value });
+
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareNotice, setCompareNotice] = useState<string | null>(null);
+  const [addedCartId, setAddedCartId] = useState<string | null>(null);
   const [selectedBusinessPreview, setSelectedBusinessPreview] =
     useState<DiscoverableBusiness | null>(null);
 
@@ -167,6 +220,28 @@ export function DiscoverView({
     product: DemoProduct | null;
     initialTab: 'product' | 'profile';
   } | null>(null);
+
+  function handleQuickAddToCart(item: {
+    productId: string;
+    name: string;
+    price: number;
+    imageUrl: string | null;
+    businessName: string;
+    unitLabel: string;
+  }) {
+    addToCart({
+      productId: item.productId,
+      name: item.name,
+      price: item.price,
+      imageUrl: item.imageUrl,
+      businessName: item.businessName,
+      unitLabel: item.unitLabel,
+    });
+    setAddedCartId(item.productId);
+    window.setTimeout(() => {
+      setAddedCartId((curr) => (curr === item.productId ? null : curr));
+    }, 1400);
+  }
 
   const preferredLocationText =
     activeBusiness?.location?.trim() ||
@@ -474,12 +549,14 @@ export function DiscoverView({
     sourceFilter !== 'all';
 
   function resetFilters() {
-    setSearchQuery('');
-    setCategoryFilter('all');
-    setLocationFilter('all');
-    setBusinessRoleFilter('all');
-    setLocalFirstOnly(false);
-    setSourceFilter('all');
+    patchFilters({
+      searchQuery: '',
+      categoryFilter: 'all',
+      locationFilter: 'all',
+      businessRoleFilter: 'all',
+      localFirstOnly: false,
+      sourceFilter: 'all',
+    });
   }
 
   function handleToggleCompare(productId: string) {
@@ -641,29 +718,47 @@ export function DiscoverView({
             aria-label="Marketplace discovery views"
             className="no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
           >
-            {(
-              [
-                {
-                  id: 'wholesale',
-                  label: `Wholesale Supply (${discoverProducts.length})`,
-                },
-                {
-                  id: 'businesses',
-                  label: `Businesses (${discoverableBusinesses.length})`,
-                },
-                {
-                  id: 'storefronts',
-                  label: `Sellers & Shops (${sellerPublishedProducts.length})`,
-                },
-                {
-                  id: 'manufacturers',
-                  label: `Manufacturers (${manufacturerPublishedProducts.length})`,
-                },
-                {
-                  id: 'collaborations',
-                  label: `Opportunities (${collaborationOpportunities.length})`,
-                },
-              ] as const
+            {(isCustomer
+              ? ([
+                  {
+                    id: 'storefronts',
+                    label: `Sellers & Shops (${sellerPublishedProducts.length})`,
+                  },
+                  {
+                    id: 'wholesale',
+                    label: `Direct & Wholesale (${discoverProducts.length})`,
+                  },
+                  {
+                    id: 'businesses',
+                    label: `Businesses (${discoverableBusinesses.length})`,
+                  },
+                  {
+                    id: 'manufacturers',
+                    label: `Manufacturers (${manufacturerPublishedProducts.length})`,
+                  },
+                ] as const)
+              : ([
+                  {
+                    id: 'wholesale',
+                    label: `Wholesale Supply (${discoverProducts.length})`,
+                  },
+                  {
+                    id: 'businesses',
+                    label: `Businesses (${discoverableBusinesses.length})`,
+                  },
+                  {
+                    id: 'storefronts',
+                    label: `Sellers & Shops (${sellerPublishedProducts.length})`,
+                  },
+                  {
+                    id: 'manufacturers',
+                    label: `Manufacturers (${manufacturerPublishedProducts.length})`,
+                  },
+                  {
+                    id: 'collaborations',
+                    label: `Opportunities (${collaborationOpportunities.length})`,
+                  },
+                ] as const)
             ).map((lens) => {
               const active = catalogLens === lens.id;
               return (
@@ -932,48 +1027,119 @@ export function DiscoverView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setModalSelection({
-                          supplier,
-                          product,
-                          initialTab: 'product',
-                        })
-                      }
-                      className="flex min-h-[44px] sm:min-h-[38px] flex-1 items-center justify-center rounded-xl sm:rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
-                    >
-                      {conn ? `Details (${conn.status})` : 'View & connect'}
-                    </button>
+                    {isCustomer ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => toggleLikeProduct(product.id)}
+                          aria-label={`Like ${product.name}`}
+                          aria-pressed={likedProductIds.includes(product.id)}
+                          className={`flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-1 rounded-xl sm:rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap ${
+                            likedProductIds.includes(product.id)
+                              ? 'border-rose-200 bg-rose-50 text-rose-700'
+                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <Heart
+                            className={`h-3.5 w-3.5 ${
+                              likedProductIds.includes(product.id)
+                                ? 'fill-rose-600 text-rose-600'
+                                : ''
+                            }`}
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleQuickAddToCart({
+                              productId: product.id,
+                              name: product.name,
+                              price:
+                                product.selling_price != null &&
+                                product.selling_price > 0
+                                  ? product.selling_price
+                                  : product.wholesale_price,
+                              imageUrl: product.image_url,
+                              businessName: supplier.business_name,
+                              unitLabel: product.unit_label,
+                            })
+                          }
+                          className="flex min-h-[44px] sm:min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl sm:rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+                        >
+                          {addedCartId === product.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Added</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShoppingBag className="h-3.5 w-3.5" />
+                              <span>Add to Cart</span>
+                            </>
+                          )}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setModalSelection({
+                              supplier,
+                              product,
+                              initialTab: 'product',
+                            })
+                          }
+                          className="flex min-h-[44px] sm:min-h-[38px] flex-1 items-center justify-center rounded-xl sm:rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+                        >
+                          {conn ? `Details (${conn.status})` : 'View & connect'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCompare(product.id)}
+                          aria-pressed={isCompared}
+                          aria-label={`Compare ${product.name}`}
+                          className={`flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-1 rounded-xl sm:rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
+                            isCompared
+                              ? 'border-slate-900 bg-slate-900 text-white'
+                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {isCompared ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <GitCompareArrows className="h-3.5 w-3.5" />
+                          )}
+                          <span>{isCompared ? 'Added' : 'Compare'}</span>
+                        </button>
+                      </>
+                    )}
 
                     <button
                       type="button"
-                      onClick={() => handleToggleCompare(product.id)}
-                      aria-pressed={isCompared}
-                      aria-label={`Compare ${product.name}`}
-                      className={`flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-1 rounded-xl sm:rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
-                        isCompared
-                          ? 'border-slate-900 bg-slate-900 text-white'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      {isCompared ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <GitCompareArrows className="h-3.5 w-3.5" />
-                      )}
-                      <span>{isCompared ? 'Added' : 'Compare'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setModalSelection({
-                          supplier,
-                          product,
-                          initialTab: 'profile',
-                        })
-                      }
+                      onClick={() => {
+                        if (onOpenBusinessProfile) {
+                          onOpenBusinessProfile({
+                            id: supplier.id,
+                            name: supplier.business_name,
+                            role: 'wholesaler',
+                            location: supplier.location,
+                            category: supplier.category,
+                            summary:
+                              supplier.public_profile.introduction ||
+                              'Verified wholesale supplier on Growvia.',
+                            ownerId: supplier.owner_id,
+                          });
+                        } else {
+                          setModalSelection({
+                            supplier,
+                            product,
+                            initialTab: 'profile',
+                          });
+                        }
+                      }}
                       aria-label={`View ${supplier.business_name} profile`}
                       className="flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-1 rounded-xl sm:rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
                     >
@@ -1083,7 +1249,17 @@ export function DiscoverView({
                       <button
                         type="button"
                         onClick={() => {
-                          if (biz.supplierRef) {
+                          if (onOpenBusinessProfile) {
+                            onOpenBusinessProfile({
+                              id: biz.id,
+                              name: biz.name,
+                              role: biz.role,
+                              location: biz.location,
+                              category: biz.category,
+                              summary: biz.summary,
+                              ownerId: biz.supplierRef?.owner_id,
+                            });
+                          } else if (biz.supplierRef) {
                             setModalSelection({
                               supplier: biz.supplierRef,
                               product: null,
@@ -1214,36 +1390,132 @@ export function DiscoverView({
                         </span>
                       </div>
 
-                      {onOpenMessages && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            startOrOpenConversation({
-                              counterparty_id: item.business_id,
-                              counterparty_name:
-                                item.business_name ||
-                                SEEDED_ROLE_BUSINESS_DIRECTORY[item.business_id]
-                                  ?.name ||
-                                (item.role === 'manufacturer'
-                                  ? 'Manufacturer Direct Desk'
-                                  : 'Storefront Desk'),
-                              counterparty_role: item.role,
-                              counterparty_location: 'India',
-                              subject: `Enquiry: ${item.name}`,
-                              sender_role: activeRole,
-                            });
-                            onOpenMessages();
-                          }}
-                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
-                        >
-                          <MessageSquare className="h-3.5 w-3.5" />
-                          <span>
-                            {item.role === 'manufacturer'
-                              ? 'Request OEM quote'
-                              : 'Send Enquiry'}
-                          </span>
-                        </button>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isCustomer && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => toggleLikeProduct(item.id)}
+                              aria-label={`Like ${item.name}`}
+                              aria-pressed={likedProductIds.includes(item.id)}
+                              className={`inline-flex min-h-[38px] items-center justify-center rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                                likedProductIds.includes(item.id)
+                                  ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <Heart
+                                className={`h-3.5 w-3.5 ${
+                                  likedProductIds.includes(item.id)
+                                    ? 'fill-rose-600 text-rose-600'
+                                    : ''
+                                }`}
+                              />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleQuickAddToCart({
+                                  productId: item.id,
+                                  name: item.name,
+                                  price:
+                                    item.selling_price != null &&
+                                    item.selling_price > 0
+                                      ? item.selling_price
+                                      : item.price,
+                                  imageUrl: item.image_url,
+                                  businessName:
+                                    item.business_name ||
+                                    SEEDED_ROLE_BUSINESS_DIRECTORY[
+                                      item.business_id
+                                    ]?.name ||
+                                    'Storefront Shop',
+                                  unitLabel: item.unit_label,
+                                })
+                              }
+                              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+                            >
+                              {addedCartId === item.id ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>Added to Cart</span>
+                                </>
+                              ) : (
+                                <>
+                                  <ShoppingBag className="h-3.5 w-3.5" />
+                                  <span>Add to Cart</span>
+                                </>
+                              )}
+                            </button>
+                          </>
+                        )}
+
+                        {onOpenBusinessProfile && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenBusinessProfile({
+                                id: item.business_id,
+                                name:
+                                  item.business_name ||
+                                  SEEDED_ROLE_BUSINESS_DIRECTORY[item.business_id]
+                                    ?.name ||
+                                  (item.role === 'manufacturer'
+                                    ? 'Manufacturer Direct Desk'
+                                    : 'Storefront Desk'),
+                                role: item.role,
+                                location:
+                                  SEEDED_ROLE_BUSINESS_DIRECTORY[item.business_id]
+                                    ?.location || 'India',
+                                category: item.category,
+                                summary: item.description,
+                                ownerId: item.owner_id,
+                              })
+                            }
+                            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+                          >
+                            <Store className="h-3.5 w-3.5" />
+                            <span>Shop Profile</span>
+                          </button>
+                        )}
+
+                        {onOpenMessages && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              startOrOpenConversation({
+                                counterparty_id: item.business_id,
+                                counterparty_name:
+                                  item.business_name ||
+                                  SEEDED_ROLE_BUSINESS_DIRECTORY[
+                                    item.business_id
+                                  ]?.name ||
+                                  (item.role === 'manufacturer'
+                                    ? 'Manufacturer Direct Desk'
+                                    : 'Storefront Desk'),
+                                counterparty_role: item.role,
+                                counterparty_location: 'India',
+                                subject: `Enquiry: ${item.name}`,
+                                sender_role: activeRole,
+                              });
+                              onOpenMessages();
+                            }}
+                            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap ${
+                              isCustomer
+                                ? 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                                : 'flex-1 bg-emerald-700 text-white hover:bg-emerald-800'
+                            }`}
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            <span>
+                              {item.role === 'manufacturer'
+                                ? 'Request OEM quote'
+                                : 'Send Enquiry'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </article>
                 ))}

@@ -11,14 +11,16 @@ import {
 } from 'lucide-react';
 import type { AppSection } from '../../types/growviaApp';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
+import { BackButton } from '../common/BackButton';
 import { formatWholesaleInr } from '../marketplace/demoMarketplaceService';
 import { ProductVisual } from '../marketplace/ProductVisual';
 
 interface CustomerCartViewProps {
   onNavigate: (section: AppSection) => void;
+  onBack?: () => void;
 }
 
-export function CustomerCartView({ onNavigate }: CustomerCartViewProps) {
+export function CustomerCartView({ onNavigate, onBack }: CustomerCartViewProps) {
   const { cartItems, removeFromCart, updateCartQuantity, placeOrder } = useGrowviaApp();
   const [orderSuccess, setOrderSuccess] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -51,11 +53,11 @@ export function CustomerCartView({ onNavigate }: CustomerCartViewProps) {
             type="button"
             onClick={() => {
               setOrderSuccess(null);
-              onNavigate('workspace');
+              onNavigate('orders');
             }}
             className="inline-flex min-h-[40px] items-center rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
           >
-            View Orders in Workspace
+            View My Orders
           </button>
           <button
             type="button"
@@ -74,7 +76,12 @@ export function CustomerCartView({ onNavigate }: CustomerCartViewProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      {onBack && (
+        <div>
+          <BackButton onClick={onBack} />
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
             Customer Shopping Cart
@@ -83,14 +90,24 @@ export function CustomerCartView({ onNavigate }: CustomerCartViewProps) {
             Your Bag ({cartItems.length} items)
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('discover')}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-        >
-          <ShoppingBag className="h-4 w-4 text-emerald-700" />
-          <span>Explore More Shops</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('orders')}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Package className="h-4 w-4 text-emerald-700" />
+            <span>My Orders</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('discover')}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+          >
+            <ShoppingBag className="h-4 w-4 text-emerald-700" />
+            <span>Explore More Shops</span>
+          </button>
+        </div>
       </div>
 
       {errorMsg && (

@@ -12,21 +12,39 @@ import {
   Package,
   ShoppingBag,
 } from 'lucide-react';
+import { type GrowviaRole } from '../../types/growvia';
 import { DEMO_PRODUCT_CATEGORIES } from '../../types/demoMarketplace';
 import type { AppSection } from '../../types/growviaApp';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
+import { BackButton } from '../common/BackButton';
 import { useDemoMarketplace } from '../marketplace/DemoMarketplaceContext';
 import { CustomerCartView } from '../storefront/CustomerCartView';
 import { CustomerOrdersView } from '../storefront/CustomerOrdersView';
 
+export interface BusinessNavigationTarget {
+  id: string;
+  name: string;
+  role: GrowviaRole;
+  location: string;
+  category: string;
+  summary: string;
+  ownerId?: string;
+}
+
 interface CustomerWorkspaceViewProps {
   onNavigate: (section: AppSection) => void;
+  onBack?: () => void;
+  onOpenBusinessProfile?: (business: BusinessNavigationTarget) => void;
+  initialTab?: CustomerTab;
 }
 
 type CustomerTab = 'saved' | 'cart' | 'orders';
 
 export function CustomerWorkspaceView({
   onNavigate,
+  onBack,
+  onOpenBusinessProfile,
+  initialTab = 'saved',
 }: CustomerWorkspaceViewProps) {
   const {
     customerPreferences,
@@ -38,7 +56,7 @@ export function CustomerWorkspaceView({
   } = useGrowviaApp();
   const { discoverSuppliers } = useDemoMarketplace();
 
-  const [activeTab, setActiveTab] = useState<CustomerTab>('saved');
+  const [activeTab, setActiveTab] = useState<CustomerTab>(initialTab);
   const [preferredCity, setPreferredCity] = useState(
     customerPreferences.preferred_city
   );
@@ -69,6 +87,11 @@ export function CustomerWorkspaceView({
 
   return (
     <div className="space-y-6">
+      {onBack && (
+        <div>
+          <BackButton onClick={onBack} />
+        </div>
+      )}
       {/* Customer Workspace Navigation Tabs */}
       <div
         role="tablist"
@@ -239,6 +262,25 @@ export function CustomerWorkspaceView({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {onOpenBusinessProfile && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenBusinessProfile({
+                              id: sup.id,
+                              name: sup.business_name,
+                              role: 'wholesaler',
+                              location: sup.location,
+                              category: sup.category,
+                              summary: sup.introduction,
+                              ownerId: sup.owner_id,
+                            })
+                          }
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 whitespace-nowrap"
+                        >
+                          <span>View Shop</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -275,7 +317,7 @@ export function CustomerWorkspaceView({
       )}
 
       {activeTab === 'cart' && <CustomerCartView onNavigate={onNavigate} />}
-      {activeTab === 'orders' && <CustomerOrdersView />}
+      {activeTab === 'orders' && <CustomerOrdersView onNavigate={onNavigate} />}
     </div>
   );
 }

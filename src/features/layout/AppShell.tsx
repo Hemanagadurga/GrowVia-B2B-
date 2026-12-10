@@ -4,6 +4,7 @@ import {
   Bell,
   Building2,
   Compass,
+  Globe,
   Handshake,
   Home,
   Loader2,
@@ -27,6 +28,8 @@ import { useBusinesses } from '../businesses/BusinessContext';
 import { isBusinessProfileEligibleRole } from '../businesses/businessService';
 import { useDemoMarketplace } from '../marketplace/DemoMarketplaceContext';
 import { GROWVIA_ROLE_LABELS } from '../onboarding/activityDefinitions';
+import { useRoleWebsites } from '../website/RoleWebsiteContext';
+import { isWebsiteEligibleRole } from '../website/roleWebsiteService';
 
 interface AppShellProps {
   activeSection: AppSection;
@@ -70,6 +73,7 @@ export function AppShell({
     unreadNotificationsCount,
     unreadMessagesCount,
     cartItems,
+    orders,
     markNotificationRead,
     markAllNotificationsRead,
   } = useGrowviaApp();
@@ -85,6 +89,9 @@ export function AppShell({
   const notifWrapperRef = useRef<HTMLDivElement | null>(null);
 
   const activeRole = parseGrowviaRole(profile?.active_role);
+  const { isRoleActivated } = useRoleWebsites();
+  const websiteEligible = isWebsiteEligibleRole(activeRole);
+  const websiteActivated = websiteEligible && isRoleActivated(activeRole);
 
   const displayName =
     profile?.display_name?.trim() ||
@@ -95,16 +102,10 @@ export function AppShell({
     'Growvia Member';
 
   const supportsProductsNav =
+    activeRole === 'retailer' ||
     activeRole === 'wholesaler' ||
     activeRole === 'seller' ||
     activeRole === 'manufacturer';
-
-  const workspaceLabel =
-    activeRole === 'creator'
-      ? 'Creator Kit'
-      : activeRole === 'customer'
-        ? 'Saved Shops'
-        : 'My Business';
 
   const navItems = useMemo(() => {
     const items: Array<{
@@ -112,14 +113,16 @@ export function AppShell({
       label: string;
       icon: typeof Home;
       badge?: number;
+      statusTag?: string;
     }> = [];
 
     if (activeRole === 'customer') {
       items.push(
         { id: 'dashboard', label: 'Home', icon: Home },
         { id: 'discover', label: 'Explore', icon: Compass },
-        { id: 'workspace', label: 'Cart', icon: ShoppingBag, badge: cartItems.length },
-        { id: 'workspace', label: 'My Orders', icon: Package },
+        { id: 'create', label: 'Add / Share', icon: Plus },
+        { id: 'cart', label: 'Cart', icon: ShoppingBag, badge: cartItems.length },
+        { id: 'orders', label: 'My Orders', icon: Package, badge: orders.length },
         { id: 'profile', label: 'Profile', icon: UserCircle2 }
       );
     } else if (activeRole === 'creator') {
@@ -134,6 +137,13 @@ export function AppShell({
       items.push(
         { id: 'dashboard', label: 'Home', icon: Home },
         { id: 'discover', label: 'Explore', icon: Compass },
+        {
+          id: 'my-website',
+          label: 'My Website',
+          icon: Globe,
+          statusTag: websiteActivated ? 'Active' : 'Inactive',
+        },
+        { id: 'products', label: 'Products', icon: Package },
         { id: 'messages', label: 'Enquiries', icon: MessageSquare, badge: unreadMessagesCount },
         { id: 'connections', label: 'Partners', icon: Handshake, badge: pendingConnectionsCount },
         { id: 'workspace', label: 'Business', icon: Building2 }
@@ -142,6 +152,12 @@ export function AppShell({
       items.push(
         { id: 'dashboard', label: 'Home', icon: Home },
         { id: 'discover', label: 'Explore', icon: Compass },
+        {
+          id: 'my-website',
+          label: 'My Website',
+          icon: Globe,
+          statusTag: websiteActivated ? 'Active' : 'Inactive',
+        },
         { id: 'products', label: 'Products', icon: Package },
         { id: 'messages', label: 'Enquiries', icon: MessageSquare, badge: unreadMessagesCount },
         { id: 'workspace', label: 'Business', icon: Building2 }
@@ -157,9 +173,11 @@ export function AppShell({
   }, [
     activeRole,
     cartItems.length,
+    orders.length,
     pendingConnectionsCount,
     unreadMessagesCount,
     unreadNotificationsCount,
+    websiteActivated,
   ]);
 
   const mobileNavItems = useMemo(() => {
@@ -167,9 +185,9 @@ export function AppShell({
       return [
         { id: 'dashboard' as AppSection, label: 'Home', icon: Home },
         { id: 'discover' as AppSection, label: 'Explore', icon: Compass },
-        { id: 'workspace' as AppSection, label: 'Cart', icon: ShoppingBag, badge: cartItems.length },
-        { id: 'workspace' as AppSection, label: 'Orders', icon: Package },
-        { id: 'profile' as AppSection, label: 'Profile', icon: UserCircle2 },
+        { id: 'create' as AppSection, label: 'Add / Share', icon: Plus },
+        { id: 'cart' as AppSection, label: 'Cart', icon: ShoppingBag, badge: cartItems.length },
+        { id: 'orders' as AppSection, label: 'Orders', icon: Package, badge: orders.length },
       ];
     }
     if (activeRole === 'creator') {
@@ -181,23 +199,14 @@ export function AppShell({
         { id: 'profile' as AppSection, label: 'Profile', icon: UserCircle2 },
       ];
     }
-    if (activeRole === 'retailer') {
-      return [
-        { id: 'dashboard' as AppSection, label: 'Home', icon: Home },
-        { id: 'discover' as AppSection, label: 'Explore', icon: Compass },
-        { id: 'messages' as AppSection, label: 'Enquiries', icon: MessageSquare, badge: unreadMessagesCount },
-        { id: 'connections' as AppSection, label: 'Partners', icon: Handshake, badge: pendingConnectionsCount },
-        { id: 'workspace' as AppSection, label: 'Business', icon: Building2 },
-      ];
-    }
     return [
       { id: 'dashboard' as AppSection, label: 'Home', icon: Home },
+      { id: 'my-website' as AppSection, label: 'My Website', icon: Globe },
       { id: 'products' as AppSection, label: 'Products', icon: Package },
       { id: 'discover' as AppSection, label: 'Explore', icon: Compass },
-      { id: 'messages' as AppSection, label: 'Enquiries', icon: MessageSquare, badge: unreadMessagesCount },
       { id: 'workspace' as AppSection, label: 'Business', icon: Building2 },
     ];
-  }, [activeRole, cartItems.length, pendingConnectionsCount, unreadMessagesCount]);
+  }, [activeRole, cartItems.length, orders.length, unreadMessagesCount]);
 
   const searchResults = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -324,11 +333,7 @@ export function AppShell({
       onBack();
       return;
     }
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      window.history.back();
-    } else {
-      onNavigate('dashboard');
-    }
+    onNavigate('dashboard');
   }
 
   function navigateAndClose(section: AppSection) {
@@ -456,8 +461,27 @@ export function AppShell({
                 <Search className="h-4 w-4" />
               )}
             </button>
-
-
+            <button
+              type="button"
+              onClick={() => navigateAndClose('create')}
+              aria-label={
+                activeRole === 'customer'
+                  ? 'Add or Share content'
+                  : supportsProductsNav
+                    ? 'Add product or update'
+                    : 'Add update or offer'
+              }
+              className="flex h-11 sm:h-9 items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">
+                {activeRole === 'customer'
+                  ? 'Add / Share'
+                  : supportsProductsNav
+                    ? 'Add Product'
+                    : 'Add'}
+              </span>
+            </button>
 
             {assignedRoles.length > 0 && (
               <div className="hidden sm:flex items-center gap-1.5">
@@ -515,7 +539,7 @@ export function AppShell({
             {activeRole === 'customer' && (
               <button
                 type="button"
-                onClick={() => navigateAndClose('workspace')}
+                onClick={() => navigateAndClose('cart')}
                 aria-label="Shopping Cart Bag"
                 className="relative flex h-11 min-w-[44px] sm:h-9 sm:min-w-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 tabular-nums"
               >
@@ -681,10 +705,31 @@ export function AppShell({
           aria-label="Primary navigation"
           className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:justify-between border-r border-slate-200/90 bg-white px-3.5 py-5"
         >
-          <nav className="space-y-0.5">
+          <nav className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeSection === item.id;
+              const isWebsiteItem = item.id === 'my-website';
+
+              const buttonClass = isWebsiteItem
+                ? websiteActivated
+                  ? active
+                    ? 'bg-emerald-100 text-emerald-950 border border-emerald-400'
+                    : 'bg-emerald-50/90 text-emerald-900 border border-emerald-200 hover:bg-emerald-100/80'
+                  : active
+                    ? 'bg-slate-100 text-slate-800 border border-slate-300'
+                    : 'bg-slate-50/70 text-slate-500 border border-slate-200/80 hover:bg-slate-100 hover:text-slate-700'
+                : active
+                  ? 'bg-emerald-50 text-emerald-950 border border-emerald-200'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent';
+
+              const iconClass = isWebsiteItem
+                ? websiteActivated
+                  ? 'text-emerald-700'
+                  : 'text-slate-400'
+                : active
+                  ? 'text-emerald-700'
+                  : 'text-slate-400';
 
               return (
                 <button
@@ -692,25 +737,30 @@ export function AppShell({
                   type="button"
                   onClick={() => navigateAndClose(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-emerald-50 text-emerald-950 border border-emerald-200'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent'
-                  }`}
+                  className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${buttonClass}`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${
-                        active ? 'text-emerald-700' : 'text-slate-400'
-                      }`}
-                    />
+                    <Icon className={`h-4 w-4 shrink-0 ${iconClass}`} />
                     <span className="truncate">{item.label}</span>
                   </span>
 
-                  {typeof item.badge === 'number' && item.badge > 0 && (
-                    <span className="text-[11px] font-bold text-emerald-800 tabular-nums shrink-0">
-                      {item.badge}
+                  {item.statusTag ? (
+                    <span
+                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                        websiteActivated
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-slate-200/80 text-slate-500'
+                      }`}
+                    >
+                      {item.statusTag}
                     </span>
+                  ) : (
+                    typeof item.badge === 'number' &&
+                    item.badge > 0 && (
+                      <span className="text-[11px] font-bold text-emerald-800 tabular-nums shrink-0">
+                        {item.badge}
+                      </span>
+                    )
                   )}
                 </button>
               );
@@ -835,27 +885,53 @@ export function AppShell({
                   {navItems.map((item) => {
                     const Icon = item.icon;
                     const active = activeSection === item.id;
+                    const isWebsiteItem = item.id === 'my-website';
+
+                    const mobileDrawerClass = isWebsiteItem
+                      ? websiteActivated
+                        ? 'bg-emerald-50 text-emerald-950 border border-emerald-300'
+                        : 'bg-slate-50 text-slate-500 border border-slate-200'
+                      : active
+                        ? 'bg-emerald-50 text-emerald-950 border border-emerald-200'
+                        : 'text-slate-700 hover:bg-slate-50 border border-transparent';
 
                     return (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => navigateAndClose(item.id)}
-                        className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold ${
-                          active
-                            ? 'bg-emerald-50 text-emerald-950 border border-emerald-200'
-                            : 'text-slate-700 hover:bg-slate-50 border border-transparent'
-                        }`}
+                        className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold ${mobileDrawerClass}`}
                       >
                         <span className="flex items-center gap-2.5">
-                          <Icon className="h-4 w-4" />
+                          <Icon
+                            className={`h-4 w-4 ${
+                              isWebsiteItem && websiteActivated
+                                ? 'text-emerald-700'
+                                : isWebsiteItem
+                                  ? 'text-slate-400'
+                                  : ''
+                            }`}
+                          />
                           <span>{item.label}</span>
                         </span>
 
-                        {typeof item.badge === 'number' && item.badge > 0 && (
-                          <span className="text-[11px] font-bold text-emerald-800 tabular-nums">
-                            {item.badge}
+                        {item.statusTag ? (
+                          <span
+                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                              websiteActivated
+                                ? 'bg-emerald-700 text-white'
+                                : 'bg-slate-200 text-slate-500'
+                            }`}
+                          >
+                            {item.statusTag}
                           </span>
+                        ) : (
+                          typeof item.badge === 'number' &&
+                          item.badge > 0 && (
+                            <span className="text-[11px] font-bold text-emerald-800 tabular-nums">
+                              {item.badge}
+                            </span>
+                          )
                         )}
                       </button>
                     );
@@ -891,17 +967,23 @@ export function AppShell({
           {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
+            const isWebsiteItem = item.id === 'my-website';
+
+            const mobileBtnClass = isWebsiteItem
+              ? websiteActivated
+                ? 'text-emerald-800 bg-emerald-50 border border-emerald-200'
+                : 'text-slate-400 bg-slate-50/70'
+              : active
+                ? 'text-emerald-800 bg-emerald-50/70'
+                : 'text-slate-500 hover:text-slate-900';
+
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => navigateAndClose(item.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative mx-auto flex min-h-[44px] w-full max-w-[68px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-semibold tracking-tight whitespace-nowrap transition-colors ${
-                  active
-                    ? 'text-emerald-800 bg-emerald-50/70'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
+                className={`relative mx-auto flex min-h-[44px] w-full max-w-[68px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-semibold tracking-tight whitespace-nowrap transition-colors ${mobileBtnClass}`}
               >
                 <Icon className="h-[19px] w-[19px]" />
                 <span>{item.label}</span>

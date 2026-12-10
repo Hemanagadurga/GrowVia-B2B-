@@ -268,7 +268,7 @@ interface GrowviaAppContextValue {
 
   saveRoleCatalogProduct: (params: {
     businessId: string;
-    role: 'seller' | 'manufacturer' | 'wholesaler';
+    role: 'retailer' | 'seller' | 'manufacturer' | 'wholesaler';
     productId?: string;
     input: RoleCatalogProductInput;
   }) => Promise<{
@@ -468,16 +468,16 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
     (input) => {
       const title = input.title.trim();
       const body = input.body.trim();
-      if (title.length < 4) {
+      if (title.length < 3) {
         return {
           ok: false,
-          errorMessage: 'Enter a headline of at least 4 characters.',
+          errorMessage: 'Enter a headline of at least 3 characters.',
         };
       }
-      if (body.length < 10) {
+      if (body.length < 4) {
         return {
           ok: false,
-          errorMessage: 'Write at least 10 characters for your post update.',
+          errorMessage: 'Write a brief note before sharing.',
         };
       }
 
@@ -1171,7 +1171,7 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
           category: 'growth',
           title: `Order Placed Successfully`,
           body: `Order #${order.id.slice(-6)} placed for ₹${totalAmount.toLocaleString('en-IN')}.`,
-          target_section: 'workspace',
+          target_section: 'orders',
           read: false,
           created_at: new Date().toISOString(),
           is_demo_seeded: false,

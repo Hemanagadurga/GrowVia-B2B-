@@ -25,7 +25,11 @@ const ALLOWED_IMAGE_TYPES = new Set([
   'image/gif',
 ]);
 
-export type ProductCatalogRole = 'wholesaler' | 'seller' | 'manufacturer';
+export type ProductCatalogRole =
+  | 'retailer'
+  | 'wholesaler'
+  | 'seller'
+  | 'manufacturer';
 
 export interface MarketplaceProduct {
   id: string;
@@ -165,6 +169,7 @@ export function deriveCatalogRole(params: {
   moq?: number | null;
 }): ProductCatalogRole {
   if (
+    params.businessRole === 'retailer' ||
     params.businessRole === 'wholesaler' ||
     params.businessRole === 'seller' ||
     params.businessRole === 'manufacturer'

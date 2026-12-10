@@ -12,6 +12,7 @@ export type PublicRoute =
 
 export type AppSection =
   | 'dashboard'
+  | 'my-website'
   | 'workspace'
   | 'discover'
   | 'create'
@@ -21,7 +22,9 @@ export type AppSection =
   | 'messages'
   | 'notifications'
   | 'account'
-  | 'profile';
+  | 'profile'
+  | 'cart'
+  | 'orders';
 
 export type FeedPostType =
   | 'update'
@@ -168,6 +171,30 @@ export interface CustomerPreferencesData {
   preferred_city: string;
   interests: string[];
   saved_supplier_ids: string[];
+  category_prompt_skipped?: boolean;
+  category_selection_saved?: boolean;
+}
+
+export type DiscoverCatalogLens =
+  | 'wholesale'
+  | 'businesses'
+  | 'storefronts'
+  | 'manufacturers'
+  | 'collaborations';
+
+export interface DiscoverFilterState {
+  catalogLens: DiscoverCatalogLens;
+  businessRoleFilter:
+    | 'all'
+    | 'wholesaler'
+    | 'seller'
+    | 'manufacturer'
+    | 'retailer';
+  searchQuery: string;
+  categoryFilter: string;
+  locationFilter: string;
+  localFirstOnly: boolean;
+  sourceFilter: 'all' | 'demo' | 'registered';
 }
 
 export interface SupportTicketRecord {
@@ -184,7 +211,7 @@ export interface RoleCatalogProduct {
   business_id: string;
   business_name?: string;
   owner_id: string;
-  role: 'seller' | 'manufacturer' | 'wholesaler';
+  role: 'retailer' | 'seller' | 'manufacturer' | 'wholesaler';
   name: string;
   category: string;
   subcategory?: string;

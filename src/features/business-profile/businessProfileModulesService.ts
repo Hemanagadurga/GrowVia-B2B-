@@ -1403,4 +1403,68 @@ export async function deleteBusinessDeliveryMethod(params: {
   return { ok: true, errorMessage: null };
 }
 
+export async function fetchPublicBusinessGrowProfile(
+  businessId: string
+): Promise<PublicGrowProfile | null> {
+  const trimmedId = businessId.trim();
+  if (!trimmedId) return null;
+
+  const client = getOptionalSupabaseClient();
+  if (!client) return null;
+
+  try {
+    const { data, error } = await client.rpc('get_public_business_growprofile', {
+      p_business_id: trimmedId,
+    });
+    if (error || !data) return null;
+
+    const record = Array.isArray(data) ? data[0] : data;
+    if (!record || typeof record !== 'object') return null;
+
+    const raw = record as Partial<PublicGrowProfile>;
+    if (!raw.business_id || !raw.business_name) return null;
+
+    return {
+      ...raw,
+      business_id: raw.business_id,
+      role: raw.role ?? 'wholesaler',
+      business_name: raw.business_name,
+      logo: sanitizeHttpUrl(raw.logo),
+      cover_image: sanitizeHttpUrl(raw.cover_image),
+      introduction: raw.introduction ?? null,
+      category: raw.category ?? null,
+      primary_location_summary: raw.primary_location_summary ?? null,
+      is_public_published: raw.is_public_published === true,
+      contact_public: raw.contact_public === true,
+      public_contact: {
+        phone: raw.public_contact?.phone ?? null,
+        email: raw.public_contact?.email ?? null,
+        website_url: sanitizeHttpUrl(raw.public_contact?.website_url),
+      },
+      verified_trust_level: raw.verified_trust_level ?? null,
+      public_locations: Array.isArray(raw.public_locations)
+        ? raw.public_locations
+        : [],
+      operating_summary: raw.operating_summary ?? {
+        daily_hours: [],
+        weekly_holidays: [],
+        special_holidays: [],
+        temporary_closure_active: false,
+        temporary_closure_reason: null,
+        temporary_closure_until: null,
+        availability_status: 'accepting_orders',
+        vacation_mode_enabled: false,
+        vacation_start_date: null,
+        vacation_end_date: null,
+        vacation_message: null,
+      },
+      public_delivery_methods: Array.isArray(raw.public_delivery_methods)
+        ? raw.public_delivery_methods
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
 export type { SpecialHolidayDate };

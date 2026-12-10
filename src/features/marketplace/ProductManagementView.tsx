@@ -25,6 +25,7 @@ export function ProductManagementView({
   const roleLabel = activeRole ? GROWVIA_ROLE_LABELS[activeRole] : 'Business';
 
   const supportsCatalog =
+    activeRole === 'retailer' ||
     activeRole === 'wholesaler' ||
     activeRole === 'seller' ||
     activeRole === 'manufacturer';
@@ -38,7 +39,7 @@ export function ProductManagementView({
             Product Management
           </h1>
           <p className="text-sm text-slate-600 max-w-xl">
-            Product catalogs are managed under Wholesaler, Seller, or
+            Product catalogs are managed under Retailer, Wholesaler, Seller, or
             Manufacturer roles. Your current active role is {roleLabel}. Use
             Discover to browse catalogs or switch roles in Account Settings.
           </p>
@@ -76,7 +77,9 @@ export function ProductManagementView({
                 ? 'Wholesale Product Catalog'
                 : activeRole === 'manufacturer'
                   ? 'Manufacturing & OEM Catalog'
-                  : 'Storefront Product Catalog'}
+                  : activeRole === 'retailer'
+                    ? 'Retailer Product Catalog'
+                    : 'Storefront Product Catalog'}
             </h1>
             <p className="mt-1 text-sm text-slate-600 max-w-2xl">
               Add, edit, or publish listings for your active {roleLabel.toLowerCase()}{' '}

@@ -2,25 +2,49 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import { Package, Truck, CheckCircle2 } from 'lucide-react';
+import { Package, ShoppingBag, Truck } from 'lucide-react';
+import type { AppSection } from '../../types/growviaApp';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
+import { BackButton } from '../common/BackButton';
 import { formatWholesaleInr } from '../marketplace/demoMarketplaceService';
 
-export function CustomerOrdersView() {
+interface CustomerOrdersViewProps {
+  onBack?: () => void;
+  onNavigate?: (section: AppSection) => void;
+}
+
+export function CustomerOrdersView({ onBack, onNavigate }: CustomerOrdersViewProps) {
   const { orders } = useGrowviaApp();
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-          Customer Orders History
-        </p>
-        <h2 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900">
-          Placed Orders &amp; Dispatch Status
-        </h2>
-        <p className="mt-1 text-xs text-slate-600">
-          Track active shipments and review order history across small-business storefronts.
-        </p>
+      {onBack && (
+        <div>
+          <BackButton onClick={onBack} />
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+            Customer Orders History
+          </p>
+          <h2 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900">
+            Placed Orders &amp; Dispatch Status
+          </h2>
+          <p className="mt-1 text-xs text-slate-600">
+            Track active shipments and review order history across small-business storefronts.
+          </p>
+        </div>
+        {onNavigate && (
+          <button
+            type="button"
+            onClick={() => onNavigate('discover')}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+          >
+            <ShoppingBag className="h-4 w-4 text-emerald-700" />
+            <span>Explore Shops</span>
+          </button>
+        )}
       </div>
 
       {orders.length === 0 ? (
@@ -30,6 +54,15 @@ export function CustomerOrdersView() {
           <p className="text-xs text-slate-500">
             Orders placed through your customer shopping cart will appear here.
           </p>
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('discover')}
+              className="mt-2 inline-flex min-h-[40px] items-center rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              Browse Products
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">

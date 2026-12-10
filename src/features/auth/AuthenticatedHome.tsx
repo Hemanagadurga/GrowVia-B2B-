@@ -1,6 +1,5 @@
-
-import { useState } from 'react';
-import type { AppSection } from '../../types/growviaApp';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AppSection, DiscoverFilterState } from '../../types/growviaApp';
 import { parseGrowviaRole, type GrowviaRole } from '../../types/growvia';
 import { AccountView } from '../account/AccountView';
 import { BusinessProfilePanel } from '../businesses/BusinessProfilePanel';
@@ -18,17 +17,51 @@ import { DiscoverView } from '../marketplace/DiscoverView';
 import { ProductManagementView } from '../marketplace/ProductManagementView';
 import { toRoleCatalogProduct } from '../marketplace/supabaseProductService';
 import { RoleSwitcher } from '../roles/RoleSwitcher';
-import { CreatorWorkspaceView } from '../workspace/CreatorWorkspaceView';
-import { CustomerWorkspaceView } from '../workspace/CustomerWorkspaceView';
-import { RoleDashboard } from '../workspace/RoleDashboard';
+import { CustomerCartView } from '../storefront/CustomerCartView';
+import { CustomerOrdersView } from '../storefront/CustomerOrdersView';
 import { StorefrontWorkspaceView } from '../storefront/StorefrontWorkspaceView';
+import { CreatorWorkspaceView } from '../workspace/CreatorWorkspaceView';
+import {
+  type BusinessNavigationTarget,
+  CustomerWorkspaceView,
+} from '../workspace/CustomerWorkspaceView';
+import { RoleDashboard } from '../workspace/RoleDashboard';
 import { ProfilePage } from '../profile/ProfilePage';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
+import { MyWebsiteView } from '../website/MyWebsiteView';
+import { RoleWebsiteProvider } from '../website/RoleWebsiteContext';
+import { isWebsiteEligibleRole } from '../website/roleWebsiteService';
 import { useAuth } from './AuthContext';
 
 type RetailerWorkspaceTab = 'overview' | 'profile' | 'storefront';
 
+interface NavigationSnapshot {
+  section: AppSection;
+  viewingBusiness: BusinessNavigationTarget | null;
+  retailerWorkspaceTab: RetailerWorkspaceTab;
+}
+
+function getDefaultDiscoverFilters(role: GrowviaRole | null): DiscoverFilterState {
+  return {
+    catalogLens: role === 'customer' ? 'storefronts' : 'wholesale',
+    businessRoleFilter: 'all',
+    searchQuery: '',
+    categoryFilter: 'all',
+    locationFilter: 'all',
+    localFirstOnly: false,
+    sourceFilter: 'all',
+  };
+}
+
 export function AuthenticatedHome() {
+  return (
+    <RoleWebsiteProvider>
+      <AuthenticatedHomeContent />
+    </RoleWebsiteProvider>
+  );
+}
+
+function AuthenticatedHomeContent() {
   const { profile, assignedRoles } = useAuth();
   const { activeBusiness, roleBusinessProfiles } = useBusinesses();
   const { retailerRequests, wholesalerRequests, myDatabaseProducts } =
@@ -41,22 +74,6 @@ export function AuthenticatedHome() {
     personalExtras,
   } = useGrowviaApp();
 
-  const [activeSection, setActiveSection] =
-    useState<AppSection>('dashboard');
-  const [viewingBusiness, setViewingBusiness] = useState<{
-    id: string;
-    name: string;
-    role: GrowviaRole;
-    location: string;
-    category: string;
-    summary: string;
-    ownerId?: string;
-  } | null>(null);
-
-  const [retailerWorkspaceTab, setRetailerWorkspaceTab] =
-    useState<RetailerWorkspaceTab>('overview');
-  const [shareableLinkOpen, setShareableLinkOpen] = useState(false);
-
   const isOnboardingComplete = profile?.onboarding_complete === true;
 
   const activeRoleIsAssigned =
@@ -65,7 +82,147 @@ export function AuthenticatedHome() {
       (assignment) => assignment.role === profile?.active_role
     );
 
-  const activeRole = profile?.active_role ?? null;
+  const activeRole = parseGrowviaRole(profile?.active_role);
+
+  const [activeSection, setActiveSection] =
+    useState<AppSection>('dashboard');
+  const [viewingBusiness, setViewingBusiness] =
+    useState<BusinessNavigationTarget | null>(null);
+  const [retailerWorkspaceTab, setRetailerWorkspaceTab] =
+    useState<RetailerWorkspaceTab>('overview');
+  const [shareableLinkOpen, setShareableLinkOpen] = useState(false);
+
+  const [historyStack, setHistoryStack] = useState<NavigationSnapshot[]>([]);
+  const [discoverFilters, setDiscoverFilters] = useState<DiscoverFilterState>(
+    () => getDefaultDiscoverFilters(activeRole)
+  );
+
+  const prevRoleRef = useRef<GrowviaRole | null>(activeRole);
+
+  // Reset invalid cross-role sections cleanly when switching roles without deleting user data
+  useEffect(() => {
+    if (prevRoleRef.current === activeRole) return;
+    prevRoleRef.current = activeRole;
+
+    setDiscoverFilters((prev) => ({
+      ...prev,
+      catalogLens: activeRole === 'customer' ? 'storefronts' : 'wholesale',
+    }));
+
+    setViewingBusiness(null);
+    setHistoryStack([]);
+
+    if (activeRole === 'customer') {
+      if (
+        activeSection === 'products' ||
+        activeSection === 'connections' ||
+        activeSection === 'workspace' ||
+        activeSection === 'my-website'
+      ) {
+        setActiveSection('dashboard');
+      }
+    } else if (
+      (!isWebsiteEligibleRole(activeRole) && activeSection === 'my-website') ||
+      activeSection === 'cart' ||
+      activeSection === 'orders'
+    ) {
+      setActiveSection('dashboard');
+    }
+  }, [activeRole, activeSection]);
+
+  const navigateTo = useCallback(
+    (nextSection: AppSection) => {
+      if (nextSection === activeSection && !viewingBusiness) {
+        return;
+      }
+
+      setHistoryStack((prev) => {
+        const snapshot: NavigationSnapshot = {
+          section: activeSection,
+          viewingBusiness,
+          retailerWorkspaceTab,
+        };
+        const last = prev[prev.length - 1];
+        if (
+          last &&
+          last.section === snapshot.section &&
+          last.viewingBusiness?.id === snapshot.viewingBusiness?.id &&
+          last.retailerWorkspaceTab === snapshot.retailerWorkspaceTab
+        ) {
+          return prev;
+        }
+        return [...prev.slice(-24), snapshot];
+      });
+
+      if (typeof window !== 'undefined' && window.history?.pushState) {
+        window.history.pushState(
+          { growviaSection: nextSection, growviaInApp: true },
+          ''
+        );
+      }
+
+      setViewingBusiness(null);
+      setActiveSection(nextSection);
+    },
+    [activeSection, retailerWorkspaceTab, viewingBusiness]
+  );
+
+  const openBusinessProfile = useCallback(
+    (business: BusinessNavigationTarget) => {
+      setHistoryStack((prev) => [
+        ...prev.slice(-24),
+        {
+          section: activeSection,
+          viewingBusiness,
+          retailerWorkspaceTab,
+        },
+      ]);
+
+      if (typeof window !== 'undefined' && window.history?.pushState) {
+        window.history.pushState(
+          { growviaBusiness: business.id, growviaInApp: true },
+          ''
+        );
+      }
+
+      setViewingBusiness(business);
+    },
+    [activeSection, retailerWorkspaceTab, viewingBusiness]
+  );
+
+  const goBack = useCallback(() => {
+    setHistoryStack((prev) => {
+      if (prev.length === 0) {
+        setViewingBusiness(null);
+        setActiveSection('dashboard');
+        return prev;
+      }
+      const previous = prev[prev.length - 1];
+      setActiveSection(previous.section);
+      setViewingBusiness(previous.viewingBusiness);
+      setRetailerWorkspaceTab(previous.retailerWorkspaceTab);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    function handlePopState() {
+      if (
+        historyStack.length > 0 ||
+        viewingBusiness !== null ||
+        activeSection !== 'dashboard'
+      ) {
+        goBack();
+      }
+    }
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [activeSection, goBack, historyStack.length, viewingBusiness]);
 
   const pendingCount =
     activeRole === 'wholesaler'
@@ -93,66 +250,90 @@ export function AuthenticatedHome() {
     activeRoleIsAssigned &&
     isBusinessProfileEligibleRole(profile?.active_role);
 
+  const hasBackDestination =
+    historyStack.length > 0 ||
+    activeSection !== 'dashboard' ||
+    Boolean(viewingBusiness);
+
   return (
     <AppShell
       activeSection={activeSection}
-      onNavigate={(sec) => {
-        setViewingBusiness(null);
-        setActiveSection(sec);
-      }}
+      onNavigate={navigateTo}
       pendingConnectionsCount={pendingCount}
-      showBack={Boolean(viewingBusiness)}
-      onBack={viewingBusiness ? () => setViewingBusiness(null) : undefined}
+      showBack={hasBackDestination}
+      onBack={hasBackDestination ? goBack : undefined}
     >
       {viewingBusiness ? (
         <BusinessProfilePageView
           business={viewingBusiness}
-          onBack={() => setViewingBusiness(null)}
-          onNavigate={setActiveSection}
+          onBack={goBack}
+          onNavigate={navigateTo}
         />
       ) : (
         <>
           {activeSection === 'dashboard' && (
-            <RoleDashboard onNavigate={setActiveSection} />
+            <RoleDashboard
+              onNavigate={navigateTo}
+              onOpenBusinessProfile={openBusinessProfile}
+            />
           )}
 
           {activeSection === 'create' && (
-            <CreatePublishView onNavigate={setActiveSection} />
+            <CreatePublishView onNavigate={navigateTo} onBack={goBack} />
           )}
 
           {activeSection === 'discover' && (
             <DiscoverView
-              onOpenConnections={() => setActiveSection('connections')}
-              onOpenMessages={() => setActiveSection('messages')}
+              filterState={discoverFilters}
+              onFilterStateChange={setDiscoverFilters}
+              onOpenConnections={() => navigateTo('connections')}
+              onOpenMessages={() => navigateTo('messages')}
+              onOpenBusinessProfile={openBusinessProfile}
+              onNavigate={navigateTo}
             />
           )}
 
+          {activeSection === 'cart' && (
+            <CustomerCartView onNavigate={navigateTo} onBack={goBack} />
+          )}
+
+          {activeSection === 'orders' && (
+            <CustomerOrdersView onNavigate={navigateTo} onBack={goBack} />
+          )}
+
+          {activeSection === 'my-website' && (
+            <MyWebsiteView onNavigate={navigateTo} />
+          )}
+
           {activeSection === 'products' && (
-            <ProductManagementView onNavigate={setActiveSection} />
+            <ProductManagementView onNavigate={navigateTo} />
           )}
 
           {activeSection === 'connections' && (
             <ConnectionsView
-              onOpenDiscover={() => setActiveSection('discover')}
-              onOpenMessages={() => setActiveSection('messages')}
+              onOpenDiscover={() => navigateTo('discover')}
+              onOpenMessages={() => navigateTo('messages')}
+              onOpenBusinessProfile={openBusinessProfile}
             />
           )}
 
           {activeSection === 'growth' && (
-            <BusinessGrowthView onNavigate={setActiveSection} />
+            <BusinessGrowthView onNavigate={navigateTo} />
           )}
 
           {activeSection === 'messages' && <MessagesView />}
 
           {activeSection === 'notifications' && (
-            <NotificationsView onNavigate={setActiveSection} />
+            <NotificationsView onNavigate={navigateTo} />
           )}
 
           {activeSection === 'profile' && profile && (
             <ProfilePage
               userId={profile.id}
               displayName={profile.display_name?.trim() || 'Growvia Member'}
-              avatarUrl={profile.profile_photo || profile.avatar_url || undefined}
+              avatarUrl={
+                profile.profile_photo || profile.avatar_url || undefined
+              }
               role={parseGrowviaRole(activeRole) ?? 'retailer'}
               business={activeBusiness}
               bio={personalExtras.bio}
@@ -164,13 +345,17 @@ export function AuthenticatedHome() {
                 ...roleCatalogProducts.filter((item) => item.is_demo_seeded),
               ]}
               partnersCount={partneredBusinessIds.length}
-              onEditProfile={() => setActiveSection('account')}
-              onOpenPartners={() => setActiveSection('connections')}
+              onEditProfile={() => navigateTo('account')}
+              onOpenPartners={() =>
+                navigateTo(
+                  activeRole === 'customer' ? 'discover' : 'connections'
+                )
+              }
             />
           )}
 
           {activeSection === 'account' && (
-            <AccountView onNavigate={setActiveSection} />
+            <AccountView onNavigate={navigateTo} />
           )}
 
           {activeSection === 'workspace' && (
@@ -210,7 +395,10 @@ export function AuthenticatedHome() {
                   </div>
 
                   {retailerWorkspaceTab === 'overview' && (
-                    <RoleDashboard onNavigate={setActiveSection} />
+                    <RoleDashboard
+                      onNavigate={navigateTo}
+                      onOpenBusinessProfile={openBusinessProfile}
+                    />
                   )}
 
                   {retailerWorkspaceTab === 'profile' && <BusinessProfilePanel />}
@@ -220,9 +408,13 @@ export function AuthenticatedHome() {
                   )}
                 </>
               ) : activeRole === 'creator' ? (
-                <CreatorWorkspaceView onNavigate={setActiveSection} />
+                <CreatorWorkspaceView onNavigate={navigateTo} />
               ) : activeRole === 'customer' ? (
-                <CustomerWorkspaceView onNavigate={setActiveSection} />
+                <CustomerWorkspaceView
+                  onNavigate={navigateTo}
+                  onBack={goBack}
+                  onOpenBusinessProfile={openBusinessProfile}
+                />
               ) : (
                 <div className="space-y-6">
                   <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">

@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Plus,
   RefreshCw,
+  Store,
   Users,
   X,
 } from 'lucide-react';
@@ -20,11 +21,13 @@ import { useGrowviaApp } from '../app-state/GrowviaAppContext';
 import { useAuth } from '../auth/AuthContext';
 import { useBusinesses } from '../businesses/BusinessContext';
 import { GROWVIA_ROLE_LABELS } from '../onboarding/activityDefinitions';
+import type { BusinessNavigationTarget } from '../workspace/CustomerWorkspaceView';
 import { useDemoMarketplace } from './DemoMarketplaceContext';
 
 interface ConnectionsViewProps {
   onOpenDiscover: () => void;
   onOpenMessages?: () => void;
+  onOpenBusinessProfile?: (business: BusinessNavigationTarget) => void;
 }
 
 const STATUS_LABELS: Record<DemoConnectionStatus, string> = {
@@ -47,6 +50,7 @@ function formatShortDate(iso: string): string {
 export function ConnectionsView({
   onOpenDiscover,
   onOpenMessages,
+  onOpenBusinessProfile,
 }: ConnectionsViewProps) {
   const { profile, assignedRoles, switchActiveRole, switchingRole } = useAuth();
   const { activeBusiness, roleBusinessProfiles } = useBusinesses();
@@ -326,6 +330,26 @@ export function ConnectionsView({
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                      {onOpenBusinessProfile && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenBusinessProfile({
+                              id: sup.id,
+                              name: sup.business_name,
+                              role: 'wholesaler',
+                              location: sup.location,
+                              category: sup.category,
+                              summary: sup.introduction,
+                              ownerId: sup.owner_id,
+                            })
+                          }
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+                        >
+                          <Store className="h-3.5 w-3.5" />
+                          <span>Profile</span>
+                        </button>
+                      )}
                       {onOpenMessages && (
                         <button
                           type="button"
@@ -479,10 +503,32 @@ export function ConnectionsView({
                       )}
 
                       {req.status === 'accepted' && supplier && (
-                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs space-y-1">
-                          <p className="font-semibold text-emerald-950">
-                            Unlocked Wholesale Buyer Details
-                          </p>
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-semibold text-emerald-950">
+                              Unlocked Wholesale Buyer Details
+                            </p>
+                            {onOpenBusinessProfile && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenBusinessProfile({
+                                    id: supplier.id,
+                                    name: supplier.business_name,
+                                    role: 'wholesaler',
+                                    location: supplier.location,
+                                    category: supplier.category,
+                                    summary: supplier.introduction,
+                                    ownerId: supplier.owner_id,
+                                  })
+                                }
+                                className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-emerald-700 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-50"
+                              >
+                                <Store className="h-3 w-3" />
+                                <span>Supplier Profile</span>
+                              </button>
+                            )}
+                          </div>
                           <p className="text-slate-700">
                             WhatsApp:{' '}
                             {supplier.wholesale_details.whatsapp_number ??
