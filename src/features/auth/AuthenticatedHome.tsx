@@ -1,10 +1,9 @@
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AppSection } from '../../types/growviaApp';
 import { parseGrowviaRole, type GrowviaRole } from '../../types/growvia';
 import { AccountView } from '../account/AccountView';
 import { BusinessProfilePanel } from '../businesses/BusinessProfilePanel';
-import { BusinessProfilePageView } from '../businesses/BusinessProfilePageView';
 import { useBusinesses } from '../businesses/BusinessContext';
 import { isBusinessProfileEligibleRole } from '../businesses/businessService';
 import { MessagesView } from '../communication/MessagesView';
@@ -24,11 +23,16 @@ import { RoleDashboard } from '../workspace/RoleDashboard';
 import { StorefrontWorkspaceView } from '../storefront/StorefrontWorkspaceView';
 import { ProfilePage } from '../profile/ProfilePage';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
+import {
+  NavigationProvider,
+  useAppNavigation,
+} from '../navigation/NavigationContext';
+import { isSectionAvailableForRole } from '../navigation/navigationRoutes';
 import { useAuth } from './AuthContext';
 
 type RetailerWorkspaceTab = 'overview' | 'profile' | 'storefront';
 
-export function AuthenticatedHome() {
+function AuthenticatedHomeShell() {
   const { profile, assignedRoles } = useAuth();
   const { activeBusiness, roleBusinessProfiles } = useBusinesses();
   const { retailerRequests, wholesalerRequests, myDatabaseProducts } =
@@ -41,20 +45,31 @@ export function AuthenticatedHome() {
     personalExtras,
   } = useGrowviaApp();
 
-  const [activeSection, setActiveSection] =
-    useState<AppSection>('dashboard');
-  const [viewingBusiness, setViewingBusiness] = useState<{
-    id: string;
-    name: string;
-    role: GrowviaRole;
-    location: string;
-    category: string;
-    summary: string;
-    ownerId?: string;
-  } | null>(null);
+  // Section, workspace tab and nested screens are URL-backed so browser
+  // Back/Forward, refresh and deep links all behave predictably.
+  const {
+    section: activeSection,
+    tab: activeTab,
+    navigate,
+    canGoBack,
+    goBack,
+  } = useAppNavigation();
 
-  const [retailerWorkspaceTab, setRetailerWorkspaceTab] =
-    useState<RetailerWorkspaceTab>('overview');
+  // Child screens keep their existing `onNavigate(section)` contract.
+  const setActiveSection = useCallback(
+    (section: AppSection) => navigate(section),
+    [navigate]
+  );
+
+  const retailerWorkspaceTab: RetailerWorkspaceTab =
+    activeTab === 'profile' || activeTab === 'storefront'
+      ? activeTab
+      : 'overview';
+  const setRetailerWorkspaceTab = useCallback(
+    (tab: RetailerWorkspaceTab) => navigate('workspace', { tab }),
+    [navigate]
+  );
+
   const [shareableLinkOpen, setShareableLinkOpen] = useState(false);
 
   const isOnboardingComplete = profile?.onboarding_complete === true;
@@ -66,6 +81,15 @@ export function AuthenticatedHome() {
     );
 
   const activeRole = profile?.active_role ?? null;
+  const parsedActiveRole: GrowviaRole | null = parseGrowviaRole(activeRole);
+
+  // Switching role must never strand the user on a screen that role cannot use.
+  useEffect(() => {
+    if (!parsedActiveRole) return;
+    if (!isSectionAvailableForRole(activeSection, parsedActiveRole)) {
+      navigate('dashboard', { replace: true });
+    }
+  }, [activeSection, navigate, parsedActiveRole]);
 
   const pendingCount =
     activeRole === 'wholesaler'
@@ -96,22 +120,12 @@ export function AuthenticatedHome() {
   return (
     <AppShell
       activeSection={activeSection}
-      onNavigate={(sec) => {
-        setViewingBusiness(null);
-        setActiveSection(sec);
-      }}
+      onNavigate={setActiveSection}
       pendingConnectionsCount={pendingCount}
-      showBack={Boolean(viewingBusiness)}
-      onBack={viewingBusiness ? () => setViewingBusiness(null) : undefined}
+      showBack={canGoBack}
+      onBack={goBack}
     >
-      {viewingBusiness ? (
-        <BusinessProfilePageView
-          business={viewingBusiness}
-          onBack={() => setViewingBusiness(null)}
-          onNavigate={setActiveSection}
-        />
-      ) : (
-        <>
+      <>
           {activeSection === 'dashboard' && (
             <RoleDashboard onNavigate={setActiveSection} />
           )}
@@ -283,8 +297,15 @@ export function AuthenticatedHome() {
               )}
             </div>
           )}
-        </>
-      )}
+      </>
     </AppShell>
+  );
+}
+
+export function AuthenticatedHome() {
+  return (
+    <NavigationProvider>
+      <AuthenticatedHomeShell />
+    </NavigationProvider>
   );
 }
