@@ -7,10 +7,16 @@ import type {
 } from '../../types/demoMarketplace';
 import type { BusinessProfile } from '../../types/growvia';
 
-export async function fetchConnectionRequestsFromSupabase(): Promise<DemoConnectionRequest[]> {
+export async function fetchConnectionRequestsFromSupabase(): Promise<{
+  requests: DemoConnectionRequest[];
+  errorMessage: string | null;
+}> {
   const client = getOptionalSupabaseClient();
   if (!client) {
-    return [];
+    return {
+      requests: [],
+      errorMessage: 'Supabase is not configured or available.',
+    };
   }
 
   try {
@@ -19,11 +25,14 @@ export async function fetchConnectionRequestsFromSupabase(): Promise<DemoConnect
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (error || !data) {
-      return [];
+    if (error) {
+      return {
+        requests: [],
+        errorMessage: `Failed to load connection requests: ${error.message}`,
+      };
     }
 
-    return (data as any[]).map((row) => ({
+    const requests = ((data ?? []) as any[]).map((row) => ({
       id: row.id,
       retailer_user_id: row.retailer_user_id,
       retailer_business_id: row.retailer_business_id ?? null,
@@ -42,8 +51,16 @@ export async function fetchConnectionRequestsFromSupabase(): Promise<DemoConnect
       created_at: row.created_at,
       updated_at: row.updated_at,
     }));
-  } catch {
-    return [];
+
+    return { requests, errorMessage: null };
+  } catch (err) {
+    return {
+      requests: [],
+      errorMessage:
+        err instanceof Error
+          ? err.message
+          : 'Unexpected error loading connection requests.',
+    };
   }
 }
 

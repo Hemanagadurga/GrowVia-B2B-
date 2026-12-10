@@ -1,8 +1,10 @@
 
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import {
+  ensureSupabaseConfigLoaded,
   getOptionalSupabaseClient,
   SupabaseConfigurationError,
+  type SupabaseEnvValidationResult,
   validateSupabaseEnv,
 } from '../../lib/supabase';
 import type {
@@ -66,8 +68,15 @@ function formatSupabaseAuthError(
 /**
  * Returns the current Supabase environment configuration status.
  */
-export function getAuthEnvironmentStatus() {
+export function getAuthEnvironmentStatus(): SupabaseEnvValidationResult {
   return validateSupabaseEnv();
+}
+
+/**
+ * Resolves build-time or server-provided runtime Supabase public configuration.
+ */
+export function initializeAuthEnvironment(): Promise<SupabaseEnvValidationResult> {
+  return ensureSupabaseConfigLoaded();
 }
 
 /**

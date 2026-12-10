@@ -15,26 +15,39 @@ import type {
   DemoProductInput,
   DemoSupplier,
 } from '../../types/demoMarketplace';
-import type { BusinessProfile } from '../../types/growvia';
+import { parseGrowviaRole, type BusinessProfile } from '../../types/growvia';
 import { useAuth } from '../auth/AuthContext';
-import { fetchBusinessProfileModules } from '../business-profile/businessProfileModulesService';
+import {
+  createDefaultContactPreferences,
+  createDefaultOperatingConfig,
+  createDefaultVerificationRecord,
+  fetchBusinessProfileModules,
+} from '../business-profile/businessProfileModulesService';
 import { useBusinesses } from '../businesses/BusinessContext';
 import { SEEDED_DEMO_PRODUCTS, SEEDED_DEMO_SUPPLIERS } from './demoMarketplaceSeed';
 import {
   buildSupplierFromRegisteredBusiness,
   createDemoConnectionRequest,
   createSampleIncomingDemoRequestForWholesaler,
-  deleteWholesalerDemoProduct,
   loadDemoConnectionRequests,
-  loadUserDemoProducts,
   respondToDemoConnectionRequest,
-  saveWholesalerDemoProduct,
 } from './demoMarketplaceService';
 import {
-  fetchConnectionRequestsFromSupabase,
   createConnectionRequestInSupabase,
+  fetchConnectionRequestsFromSupabase,
   respondToConnectionRequestInSupabase,
 } from './supabaseConnectionService';
+import {
+  buildFallbackSupplierFromProductMeta,
+  deleteProductFromSupabase,
+  fetchDiscoverProductsFromSupabase,
+  fetchMyProductsFromSupabase,
+  isProductVisibleToViewer,
+  saveProductToSupabase,
+  toDemoProduct,
+  type MarketplaceProduct,
+  type ProductSupplierMetadata,
+} from './supabaseProductService';
 
 interface DemoMarketplaceContextValue {
   loading: boolean;
@@ -43,6 +56,8 @@ interface DemoMarketplaceContextValue {
   discoverSuppliers: DemoSupplier[];
   allProducts: DemoProduct[];
   discoverProducts: DemoProduct[];
+  allDatabaseProducts: MarketplaceProduct[];
+  myDatabaseProducts: MarketplaceProduct[];
   connectionRequests: DemoConnectionRequest[];
   retailerRequests: DemoConnectionRequest[];
   wholesalerRequests: DemoConnectionRequest[];
@@ -57,23 +72,31 @@ interface DemoMarketplaceContextValue {
     supplier: BusinessProfile;
     productId?: string;
     input: DemoProductInput;
-  }) => { ok: boolean; product: DemoProduct | null; errorMessage: string | null };
+  }) => Promise<{ ok: boolean; product: DemoProduct | null; errorMessage: string | null }>;
   deleteWholesalerProduct: (params: {
     supplier: BusinessProfile;
     productId: string;
-  }) => { ok: boolean; errorMessage: string | null };
+  }) => Promise<{ ok: boolean; errorMessage: string | null }>;
   sendConnectionRequest: (params: {
     supplier: DemoSupplier;
     product: DemoProduct | null;
     retailerBusiness: BusinessProfile | null;
     message: string;
-  }) => Promise<{ ok: boolean; request: DemoConnectionRequest | null; errorMessage: string | null }> | { ok: boolean; request: DemoConnectionRequest | null; errorMessage: string | null };
+  }) => Promise<{
+    ok: boolean;
+    request: DemoConnectionRequest | null;
+    errorMessage: string | null;
+  }>;
   respondToConnectionRequest: (params: {
     requestId: string;
     nextStatus: Exclude<DemoConnectionStatus, 'pending'>;
     responseNote?: string;
     allowDemoSupplierSimulation?: boolean;
-  }) => Promise<{ ok: boolean; request: DemoConnectionRequest | null; errorMessage: string | null }> | { ok: boolean; request: DemoConnectionRequest | null; errorMessage: string | null };
+  }) => Promise<{
+    ok: boolean;
+    request: DemoConnectionRequest | null;
+    errorMessage: string | null;
+  }>;
   simulateIncomingRequestForWholesaler: (params: {
     supplier: BusinessProfile;
     product: DemoProduct | null;
@@ -84,11 +107,29 @@ const DemoMarketplaceContext = createContext<DemoMarketplaceContextValue | null>
   null
 );
 
+function createFallbackModulesForBusiness(
+  business: BusinessProfile
+): BusinessProfileModulesBundle {
+  return {
+    contactPreferences: {
+      ...createDefaultContactPreferences(business.id, business.owner_id),
+      is_public_published: business.store_front_enabled,
+    },
+    verification: createDefaultVerificationRecord(business.id, business.owner_id),
+    locations: [],
+    operating: createDefaultOperatingConfig(business.id, business.owner_id),
+    deliveryMethods: [],
+    persistenceMode: 'supabase',
+    schemaWarning: null,
+  };
+}
+
 export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
-  const { user, profile } = useAuth();
+  const { user, profile, initializing, envStatus } = useAuth();
   const { businessProfiles } = useBusinesses();
 
   const userId = user?.id ?? null;
+  const activeRole = parseGrowviaRole(profile?.active_role);
   const displayName =
     profile?.display_name?.trim() ||
     (typeof user?.user_metadata?.display_name === 'string'
@@ -99,12 +140,13 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
 
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [userProducts, setUserProducts] = useState<DemoProduct[]>(() =>
-    loadUserDemoProducts()
-  );
+  const [dbProducts, setDbProducts] = useState<MarketplaceProduct[]>([]);
+  const [supplierMetaByBusinessId, setSupplierMetaByBusinessId] = useState<
+    Record<string, ProductSupplierMetadata>
+  >({});
   const [connectionRequests, setConnectionRequests] = useState<
     DemoConnectionRequest[]
-  >(() => loadDemoConnectionRequests());
+  >([]);
   const [modulesByBusinessId, setModulesByBusinessId] = useState<
     Record<string, BusinessProfileModulesBundle>
   >({});
@@ -115,16 +157,65 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
   );
 
   const loadMarketplace = useCallback(async () => {
+    if (initializing) {
+      return;
+    }
+
+    if (!envStatus.isValid) {
+      setDbProducts([]);
+      setSupplierMetaByBusinessId({});
+      setModulesByBusinessId({});
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setErrorMessage(null);
 
     try {
-      setUserProducts(loadUserDemoProducts());
-      const localConns = loadDemoConnectionRequests();
-      const supabaseConns = await fetchConnectionRequestsFromSupabase();
+      const [discoverRes, myRes, connRes] = await Promise.all([
+        fetchDiscoverProductsFromSupabase({
+          viewerUserId: userId,
+          viewerRole: activeRole,
+          ownedBusinesses: businessProfiles,
+        }),
+        userId
+          ? fetchMyProductsFromSupabase({
+              userId,
+              ownedBusinesses: businessProfiles,
+            })
+          : Promise.resolve({ products: [], errorMessage: null }),
+        userId
+          ? fetchConnectionRequestsFromSupabase()
+          : Promise.resolve({ requests: [], errorMessage: null }),
+      ]);
 
-      const mergedConns = [...supabaseConns];
-      for (const lc of localConns) {
+      const errors = [
+        discoverRes.errorMessage,
+        myRes.errorMessage,
+        connRes.errorMessage,
+      ].filter((msg): msg is string => Boolean(msg));
+
+      if (errors.length > 0) {
+        setErrorMessage(errors[0]);
+      }
+
+      const mergedProductMap = new Map<string, MarketplaceProduct>();
+      for (const item of discoverRes.products) {
+        mergedProductMap.set(item.id, item);
+      }
+      for (const item of myRes.products) {
+        mergedProductMap.set(item.id, item);
+      }
+      setDbProducts(Array.from(mergedProductMap.values()));
+      setSupplierMetaByBusinessId(discoverRes.supplierMetaByBusinessId);
+
+      // Keep local demo requests strictly for seeded demo suppliers / sample retailers
+      const localDemoConns = loadDemoConnectionRequests().filter(
+        (lc) => lc.supplier_is_demo_seeded || lc.retailer_is_demo_seeded
+      );
+      const mergedConns = [...connRes.requests];
+      for (const lc of localDemoConns) {
         if (!mergedConns.some((sc) => sc.id === lc.id)) {
           mergedConns.push(lc);
         }
@@ -133,7 +224,6 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
 
       if (!userId || wholesalerBusinesses.length === 0) {
         setModulesByBusinessId({});
-        setLoading(false);
         return;
       }
 
@@ -154,12 +244,16 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
         }
       }
       setModulesByBusinessId(nextMap);
-    } catch {
-      setErrorMessage('Unable to refresh demo marketplace records.');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Unable to refresh marketplace records from Supabase.'
+      );
     } finally {
       setLoading(false);
     }
-  }, [userId, wholesalerBusinesses]);
+  }, [activeRole, businessProfiles, envStatus.isValid, initializing, userId, wholesalerBusinesses]);
 
   useEffect(() => {
     void loadMarketplace();
@@ -176,46 +270,89 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const myDatabaseProducts = useMemo<MarketplaceProduct[]>(() => {
+    if (!userId) return [];
+    return dbProducts.filter((p) => p.owner_id === userId);
+  }, [dbProducts, userId]);
+
+  const dbWholesaleProducts = useMemo<DemoProduct[]>(() => {
+    return dbProducts
+      .filter((p) => p.catalog_role === 'wholesaler')
+      .map(toDemoProduct);
+  }, [dbProducts]);
+
   const registeredSuppliers = useMemo<DemoSupplier[]>(() => {
-    return wholesalerBusinesses
-      .map((biz) => {
-        const modules = modulesByBusinessId[biz.id];
-        if (!modules) return null;
-        return buildSupplierFromRegisteredBusiness({
+    const map = new Map<string, DemoSupplier>();
+
+    for (const biz of wholesalerBusinesses) {
+      const modules =
+        modulesByBusinessId[biz.id] ?? createFallbackModulesForBusiness(biz);
+      map.set(
+        biz.id,
+        buildSupplierFromRegisteredBusiness({
           business: biz,
           modules,
-        });
-      })
-      .filter((item): item is DemoSupplier => item !== null);
-  }, [modulesByBusinessId, wholesalerBusinesses]);
+        })
+      );
+    }
+
+    for (const prod of dbProducts) {
+      if (prod.catalog_role !== 'wholesaler') continue;
+      if (map.has(prod.business_profile_id)) continue;
+
+      const meta = supplierMetaByBusinessId[prod.business_profile_id] ?? null;
+      map.set(
+        prod.business_profile_id,
+        buildFallbackSupplierFromProductMeta({
+          businessId: prod.business_profile_id,
+          ownerId: prod.owner_id,
+          businessName: prod.business_name,
+          category: prod.category,
+          meta,
+        })
+      );
+    }
+
+    return Array.from(map.values());
+  }, [dbProducts, modulesByBusinessId, supplierMetaByBusinessId, wholesalerBusinesses]);
 
   const suppliers = useMemo<DemoSupplier[]>(
     () => [...registeredSuppliers, ...SEEDED_DEMO_SUPPLIERS],
     [registeredSuppliers]
   );
 
-  const discoverSuppliers = useMemo<DemoSupplier[]>(
-    () => suppliers.filter((sup) => sup.is_public_published),
-    [suppliers]
-  );
-
-  const discoverSupplierIds = useMemo(
-    () => new Set(discoverSuppliers.map((sup) => sup.id)),
-    [discoverSuppliers]
-  );
-
   const allProducts = useMemo<DemoProduct[]>(
-    () => [...userProducts, ...SEEDED_DEMO_PRODUCTS],
-    [userProducts]
+    () => [...dbWholesaleProducts, ...SEEDED_DEMO_PRODUCTS],
+    [dbWholesaleProducts]
   );
 
-  const discoverProducts = useMemo<DemoProduct[]>(
-    () =>
-      allProducts.filter(
-        (prod) => prod.is_published && discoverSupplierIds.has(prod.supplier_id)
-      ),
-    [allProducts, discoverSupplierIds]
-  );
+  const discoverProducts = useMemo<DemoProduct[]>(() => {
+    const visibleDbWholesale = dbProducts
+      .filter(
+        (prod) =>
+          prod.catalog_role === 'wholesaler' &&
+          prod.audience_visibility !== 'private' &&
+          isProductVisibleToViewer({
+            visibility: prod.audience_visibility,
+            ownerId: prod.owner_id,
+            viewerUserId: userId,
+            viewerRole: activeRole,
+          })
+      )
+      .map(toDemoProduct);
+
+    const visibleSeeded = SEEDED_DEMO_PRODUCTS.filter((prod) => prod.is_published);
+    return [...visibleDbWholesale, ...visibleSeeded];
+  }, [activeRole, dbProducts, userId]);
+
+  const discoverSuppliers = useMemo<DemoSupplier[]>(() => {
+    const supplierIdsWithProducts = new Set(
+      discoverProducts.map((p) => p.supplier_id)
+    );
+    return suppliers.filter(
+      (sup) => sup.is_public_published || supplierIdsWithProducts.has(sup.id)
+    );
+  }, [discoverProducts, suppliers]);
 
   const supplierMap = useMemo(
     () => new Map(suppliers.map((sup) => [sup.id, sup] as const)),
@@ -249,7 +386,7 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
   }, [connectionRequests, userId, wholesalerBusinesses]);
 
   const saveWholesalerProduct = useCallback(
-    (params: {
+    async (params: {
       supplier: BusinessProfile;
       productId?: string;
       input: DemoProductInput;
@@ -261,39 +398,98 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
           errorMessage: 'Sign in before managing wholesaler products.',
         };
       }
-      const res = saveWholesalerDemoProduct({
-        supplier: params.supplier,
+
+      if (params.supplier.role !== 'wholesaler') {
+        return {
+          ok: false,
+          product: null,
+          errorMessage:
+            'Switch to a wholesaler business profile to manage wholesale products.',
+        };
+      }
+
+      const existing = params.productId
+        ? dbProducts.find((item) => item.id === params.productId)
+        : undefined;
+
+      const res = await saveProductToSupabase({
+        business: params.supplier,
         expectedUserId: userId,
         productId: params.productId,
-        input: params.input,
+        existingStoragePath: existing?.image_storage_path ?? null,
+        existingBucket: existing?.image_bucket ?? null,
+        input: {
+          ...params.input,
+          product_type: params.input.product_type?.trim() || 'wholesale',
+        },
       });
-      if (res.ok) {
-        setUserProducts(loadUserDemoProducts());
+
+      if (!res.ok || !res.product) {
+        return {
+          ok: false,
+          product: null,
+          errorMessage:
+            res.errorMessage ?? 'Unable to save product to Supabase.',
+        };
       }
-      return res;
+
+      const savedMp = res.product;
+      setDbProducts((prev) => {
+        const exists = prev.some((item) => item.id === savedMp.id);
+        return exists
+          ? prev.map((item) => (item.id === savedMp.id ? savedMp : item))
+          : [savedMp, ...prev];
+      });
+
+      return {
+        ok: true,
+        product: toDemoProduct(savedMp),
+        errorMessage: null,
+      };
     },
-    [userId]
+    [dbProducts, userId]
   );
 
   const deleteWholesalerProduct = useCallback(
-    (params: { supplier: BusinessProfile; productId: string }) => {
+    async (params: { supplier: BusinessProfile; productId: string }) => {
       if (!userId) {
         return {
           ok: false,
           errorMessage: 'Sign in before deleting wholesaler products.',
         };
       }
-      const res = deleteWholesalerDemoProduct({
-        supplier: params.supplier,
-        expectedUserId: userId,
-        productId: params.productId,
-      });
-      if (res.ok) {
-        setUserProducts(loadUserDemoProducts());
+
+      const target = dbProducts.find((item) => item.id === params.productId);
+      if (target && target.business_profile_id !== params.supplier.id) {
+        return {
+          ok: false,
+          errorMessage:
+            'You can only delete products belonging to the active business.',
+        };
       }
-      return res;
+
+      const res = await deleteProductFromSupabase({
+        productId: params.productId,
+        expectedUserId: userId,
+        storagePath: target?.image_storage_path ?? null,
+        bucket: target?.image_bucket ?? null,
+      });
+
+      if (!res.ok) {
+        return {
+          ok: false,
+          errorMessage:
+            res.errorMessage ?? 'Failed to delete product from Supabase.',
+        };
+      }
+
+      setDbProducts((prev) =>
+        prev.filter((item) => item.id !== params.productId)
+      );
+
+      return { ok: true, errorMessage: null };
     },
-    [userId]
+    [dbProducts, userId]
   );
 
   const sendConnectionRequest = useCallback(
@@ -311,6 +507,44 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
         };
       }
 
+      if (params.supplier.is_demo_seeded) {
+        const res = createDemoConnectionRequest({
+          retailerUserId: userId,
+          retailerBusiness: params.retailerBusiness,
+          retailerDisplayName: displayName,
+          supplier: params.supplier,
+          product: params.product,
+          message: params.message,
+        });
+        if (res.ok && res.request) {
+          setConnectionRequests((prev) => [
+            res.request!,
+            ...prev.filter((r) => r.id !== res.request!.id),
+          ]);
+        }
+        return res;
+      }
+
+      const existingActive = connectionRequests.find(
+        (req) =>
+          req.retailer_user_id === userId &&
+          req.supplier_id === params.supplier.id &&
+          (req.retailer_business_id ?? null) ===
+            (params.retailerBusiness?.id ?? null) &&
+          (req.status === 'pending' || req.status === 'accepted')
+      );
+
+      if (existingActive) {
+        return {
+          ok: false,
+          request: null,
+          errorMessage:
+            existingActive.status === 'accepted'
+              ? `You already have an accepted connection with ${params.supplier.business_name}.`
+              : `You already have a pending connection request with ${params.supplier.business_name}.`,
+        };
+      }
+
       const supRes = await createConnectionRequestInSupabase({
         retailerUserId: userId,
         retailerBusiness: params.retailerBusiness,
@@ -319,25 +553,14 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
         product: params.product,
         message: params.message,
       });
+
       if (supRes.ok && supRes.request) {
         setConnectionRequests((prev) => [supRes.request!, ...prev]);
-        return supRes;
       }
 
-      const res = createDemoConnectionRequest({
-        retailerUserId: userId,
-        retailerBusiness: params.retailerBusiness,
-        retailerDisplayName: displayName,
-        supplier: params.supplier,
-        product: params.product,
-        message: params.message,
-      });
-      if (res.ok) {
-        setConnectionRequests(loadDemoConnectionRequests());
-      }
-      return res;
+      return supRes;
     },
-    [displayName, userId]
+    [connectionRequests, displayName, userId]
   );
 
   const respondToConnectionRequest = useCallback(
@@ -355,31 +578,49 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
         };
       }
 
+      const target = connectionRequests.find(
+        (req) => req.id === params.requestId
+      );
+      const isLocalDemoRecord =
+        Boolean(target?.supplier_is_demo_seeded) ||
+        Boolean(target?.retailer_is_demo_seeded) ||
+        Boolean(params.allowDemoSupplierSimulation);
+
+      if (isLocalDemoRecord) {
+        const res = respondToDemoConnectionRequest({
+          requestId: params.requestId,
+          actorUserId: userId,
+          nextStatus: params.nextStatus,
+          responseNote: params.responseNote,
+          allowDemoSupplierSimulation: params.allowDemoSupplierSimulation,
+        });
+        if (res.ok && res.request) {
+          setConnectionRequests((prev) =>
+            prev.map((req) =>
+              req.id === res.request!.id ? res.request! : req
+            )
+          );
+        }
+        return res;
+      }
+
       const supRes = await respondToConnectionRequestInSupabase({
         requestId: params.requestId,
         nextStatus: params.nextStatus,
         responseNote: params.responseNote,
       });
+
       if (supRes.ok && supRes.request) {
         setConnectionRequests((prev) =>
-          prev.map((req) => (req.id === supRes.request!.id ? supRes.request! : req))
+          prev.map((req) =>
+            req.id === supRes.request!.id ? supRes.request! : req
+          )
         );
-        return supRes;
       }
 
-      const res = respondToDemoConnectionRequest({
-        requestId: params.requestId,
-        actorUserId: userId,
-        nextStatus: params.nextStatus,
-        responseNote: params.responseNote,
-        allowDemoSupplierSimulation: params.allowDemoSupplierSimulation,
-      });
-      if (res.ok) {
-        setConnectionRequests(loadDemoConnectionRequests());
-      }
-      return res;
+      return supRes;
     },
-    [userId]
+    [connectionRequests, userId]
   );
 
   const simulateIncomingRequestForWholesaler = useCallback(
@@ -396,8 +637,8 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
         expectedUserId: userId,
         product: params.product,
       });
-      if (res.ok) {
-        setConnectionRequests(loadDemoConnectionRequests());
+      if (res.ok && res.request) {
+        setConnectionRequests((prev) => [res.request!, ...prev]);
       }
       return res;
     },
@@ -412,6 +653,8 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
       discoverSuppliers,
       allProducts,
       discoverProducts,
+      allDatabaseProducts: dbProducts,
+      myDatabaseProducts,
       connectionRequests,
       retailerRequests,
       wholesalerRequests,
@@ -428,6 +671,7 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
     [
       allProducts,
       connectionRequests,
+      dbProducts,
       deleteWholesalerProduct,
       discoverProducts,
       discoverSuppliers,
@@ -436,6 +680,7 @@ export function DemoMarketplaceProvider({ children }: { children: ReactNode }) {
       getSupplierById,
       loadMarketplace,
       loading,
+      myDatabaseProducts,
       respondToConnectionRequest,
       retailerRequests,
       saveWholesalerProduct,

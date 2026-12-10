@@ -35,6 +35,7 @@ export interface BusinessReview {
   author_role: GrowviaRole;
   rating: number;
   text: string;
+  image_url?: string | null;
   created_at: string;
   is_demo_seeded: boolean;
 }
@@ -181,16 +182,35 @@ export interface SupportTicketRecord {
 export interface RoleCatalogProduct {
   id: string;
   business_id: string;
+  business_name?: string;
   owner_id: string;
   role: 'seller' | 'manufacturer' | 'wholesaler';
   name: string;
   category: string;
   subcategory?: string;
+  product_type?: string;
   description: string;
   image_url: string | null;
+  image_storage_path?: string | null;
+  image_bucket?: 'product-images' | 'private-product-images' | null;
   price: number;
+  selling_price?: number;
+  wholesale_price?: number | null;
   unit_label: string;
   moq: number;
+  bulk_pricing?: string | null;
+  stock_quantity?: number | null;
+  availability_status?:
+    | 'Ready to Ship'
+    | 'Made to Order'
+    | 'Pre-order'
+    | 'Currently Unavailable';
+  audience_visibility?:
+    | 'public'
+    | 'business'
+    | 'retailers'
+    | 'customers'
+    | 'private';
   lead_time: string;
   specifications: string;
   is_published: boolean;
@@ -198,4 +218,23 @@ export interface RoleCatalogProduct {
   is_demo_seeded: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface CartItem {
+  id: string;
+  productId: string;
+  name: string;
+  price: number;
+  imageUrl: string | null;
+  businessName: string;
+  quantity: number;
+  unitLabel: string;
+}
+
+export interface OrderRecord {
+  id: string;
+  items: CartItem[];
+  totalAmount: number;
+  status: 'placed' | 'processing' | 'shipped' | 'delivered';
+  createdAt: string;
 }

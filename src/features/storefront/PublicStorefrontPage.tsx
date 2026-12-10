@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ExternalLink,
@@ -92,8 +91,11 @@ function formatAvailability(status: string | null): string {
 export default function PublicStorefrontPage({
   slug,
 }: PublicStorefrontPageProps) {
-  const client = getOptionalSupabaseClient();
-  const { user, initializing } = useAuth();
+  const { user, initializing, envStatus } = useAuth();
+  const client = useMemo(
+    () => (initializing ? null : getOptionalSupabaseClient()),
+    [envStatus.isValid, initializing]
+  );
 
   const [storefront, setStorefront] = useState<StorefrontRecord | null>(null);
   const [products, setProducts] = useState<WebsiteProduct[]>([]);
@@ -320,7 +322,7 @@ export default function PublicStorefrontPage({
   if (!storefront) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-        <div className="w-full max-w-md rounded-2xl border bg-white p-8 text-center shadow-sm">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <Store className="mx-auto h-12 w-12 text-emerald-700" />
 
           <h1 className="mt-4 text-xl font-bold text-slate-900">
@@ -333,7 +335,7 @@ export default function PublicStorefrontPage({
 
           <a
             href="/"
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
           >
             <ArrowLeft size={16} />
             Back to Growvia
@@ -349,22 +351,23 @@ export default function PublicStorefrontPage({
   return (
     <div className="min-h-screen bg-white text-slate-900">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3.5">
           <a href="/" className="flex items-center gap-2 font-bold text-emerald-800">
             <Store size={20} />
-            Growvia
+            <span>Growvia</span>
           </a>
 
           {isOwner && (
             <button
+              type="button"
               onClick={() => {
                 setEditing(!editing);
                 setSaveMessage('');
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-emerald-700 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-2 rounded-xl border border-emerald-700 px-4 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 whitespace-nowrap"
             >
-              {editing ? <X size={16} /> : <Pencil size={16} />}
-              {editing ? 'Close editor' : 'Manage website'}
+              {editing ? <X size={15} /> : <Pencil size={15} />}
+              <span>{editing ? 'Close editor' : 'Customize page'}</span>
             </button>
           )}
         </div>
@@ -378,66 +381,66 @@ export default function PublicStorefrontPage({
           >
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-                Website management
+                Shareable Web Profile
               </p>
 
-              <h2 className="mt-1 text-2xl font-bold">
-                Manage your business website
+              <h2 className="mt-1 text-2xl font-bold text-slate-900">
+                Customize your shareable web profile
               </h2>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="block text-sm font-medium">
+              <label className="block text-sm font-medium text-slate-700">
                 Business website name
                 <input
                   value={publicName}
                   onChange={(event) => setPublicName(event.target.value)}
                   required
                   maxLength={100}
-                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-emerald-600"
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-emerald-600"
                 />
               </label>
 
-              <label className="block text-sm font-medium">
+              <label className="block text-sm font-medium text-slate-700">
                 Business location
                 <input
                   value={location}
                   onChange={(event) => setLocation(event.target.value)}
                   maxLength={200}
-                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-emerald-600"
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-emerald-600"
                 />
               </label>
 
-              <label className="block text-sm font-medium md:col-span-2">
+              <label className="block text-sm font-medium text-slate-700 md:col-span-2">
                 Business introduction
                 <textarea
                   value={introduction}
                   onChange={(event) => setIntroduction(event.target.value)}
                   rows={4}
                   maxLength={1500}
-                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-emerald-600"
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-emerald-600"
                 />
               </label>
 
-              <label className="block text-sm font-medium">
+              <label className="block text-sm font-medium text-slate-700">
                 Logo image URL
                 <input
                   type="url"
                   value={logo}
                   onChange={(event) => setLogo(event.target.value)}
                   placeholder="https://..."
-                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-emerald-600"
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-emerald-600"
                 />
               </label>
 
-              <label className="block text-sm font-medium">
+              <label className="block text-sm font-medium text-slate-700">
                 Cover image URL
                 <input
                   type="url"
                   value={coverImage}
                   onChange={(event) => setCoverImage(event.target.value)}
                   placeholder="https://..."
-                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-emerald-600"
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-emerald-600"
                 />
               </label>
             </div>
@@ -451,9 +454,9 @@ export default function PublicStorefrontPage({
               />
 
               <span>
-                <strong className="block">Publish website</strong>
+                <strong className="block text-slate-900">Publish public catalog link</strong>
                 <span className="text-slate-500">
-                  Allow customers to visit your business website.
+                  Allow customers and partners to open this shared link.
                 </span>
               </span>
             </label>
@@ -462,16 +465,16 @@ export default function PublicStorefrontPage({
               <button
                 type="submit"
                 disabled={saving || !publicName.trim()}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
               >
                 <Save size={16} />
-                {saving ? 'Saving...' : 'Save website'}
+                <span>{saving ? 'Saving...' : 'Save changes'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={cancelEditing}
-                className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700"
+                className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
@@ -490,68 +493,70 @@ export default function PublicStorefrontPage({
             <img
               src={cover}
               alt=""
+              referrerPolicy="no-referrer"
               className="absolute inset-0 h-full w-full object-cover opacity-40"
             />
           )}
 
           <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/65 to-slate-900/30" />
 
-          <div className="relative mx-auto flex min-h-[380px] max-w-7xl items-center px-5 py-16 md:min-h-[460px]">
+          <div className="relative mx-auto flex min-h-[360px] max-w-7xl items-center px-5 py-16 md:min-h-[420px]">
             <div className="max-w-3xl">
               {businessLogo && (
                 <img
                   src={businessLogo}
                   alt={`${storefront.public_name} logo`}
-                  className="mb-6 h-20 w-20 rounded-2xl border border-white/30 bg-white object-cover p-1"
+                  referrerPolicy="no-referrer"
+                  className="mb-5 h-20 w-20 rounded-2xl border border-white/30 bg-white object-cover p-1"
                 />
               )}
 
-              <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-emerald-200">
+              <p className="mb-3 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-emerald-300">
                 <Globe size={14} />
-                Business website
+                <span>Growvia Shareable Business Profile</span>
               </p>
 
-              <h1 className="text-4xl font-bold tracking-tight text-white md:text-6xl">
+              <h1 className="text-4xl font-bold tracking-tight text-white md:text-5xl">
                 {storefront.public_name}
               </h1>
 
               {storefront.introduction && (
-                <p className="mt-5 max-w-2xl text-base leading-8 text-slate-200 md:text-lg">
+                <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-200 md:text-lg">
                   {storefront.introduction}
                 </p>
               )}
 
               {storefront.location && (
-                <p className="mt-5 flex items-center gap-2 text-sm text-slate-200">
-                  <MapPin size={17} />
-                  {storefront.location}
+                <p className="mt-4 flex items-center gap-2 text-sm text-slate-200">
+                  <MapPin size={16} />
+                  <span>{storefront.location}</span>
                 </p>
               )}
 
               <a
                 href="#products"
-                className="mt-8 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-6 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-400"
+                className="mt-7 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500"
               >
-                Explore products
-                <Package size={17} />
+                <span>Explore products</span>
+                <Package size={16} />
               </a>
             </div>
           </div>
         </section>
 
-        <section id="products" className="bg-slate-50 py-16">
+        <section id="products" className="bg-slate-50 py-14">
           <div className="mx-auto max-w-7xl px-5">
-            <div className="mb-8">
-              <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-                Our catalogue
-              </p>
-
-              <h2 className="mt-2 text-3xl font-bold tracking-tight">
-                Explore our products
-              </h2>
-
-              <p className="mt-2 text-sm text-slate-500">
-                {products.length} products
+            <div className="mb-8 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
+                  Product Catalogue
+                </p>
+                <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+                  Explore our products
+                </h2>
+              </div>
+              <p className="text-sm font-medium text-slate-500 tabular-nums">
+                {products.length} {products.length === 1 ? 'listing' : 'listings'}
               </p>
             </div>
 
@@ -559,7 +564,7 @@ export default function PublicStorefrontPage({
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
                 <Package className="mx-auto h-10 w-10 text-slate-400" />
 
-                <h3 className="mt-4 text-lg font-semibold">
+                <h3 className="mt-4 text-lg font-semibold text-slate-900">
                   No products available yet
                 </h3>
 
@@ -568,11 +573,11 @@ export default function PublicStorefrontPage({
                 </p>
               </div>
             ) : (
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {products.map((product) => (
                   <article
                     key={product.id}
-                    className="overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:shadow-lg"
+                    className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-slate-300"
                   >
                     <div className="aspect-[4/3] overflow-hidden bg-slate-100">
                       {product.image ? (
@@ -580,38 +585,39 @@ export default function PublicStorefrontPage({
                           src={product.image}
                           alt={product.name}
                           loading="lazy"
-                          className="h-full w-full object-cover transition duration-300 hover:scale-105"
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                         />
                       ) : (
                         <div className="flex h-full items-center justify-center text-slate-300">
-                          <Package size={48} strokeWidth={1.2} />
+                          <Package size={44} strokeWidth={1.2} />
                         </div>
                       )}
                     </div>
 
-                    <div className="p-5">
+                    <div className="p-4 sm:p-5 space-y-2">
                       {product.category && (
-                        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
                           {product.category}
                         </p>
                       )}
 
-                      <h3 className="mt-2 text-lg font-bold">
+                      <h3 className="text-base font-bold text-slate-900 line-clamp-2">
                         {product.name}
                       </h3>
 
                       {product.description && (
-                        <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-500">
+                        <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
                           {product.description}
                         </p>
                       )}
 
-                      <div className="mt-5 flex items-center justify-between gap-2">
-                        <span className="font-bold text-slate-900">
+                      <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
+                        <span className="text-sm font-bold text-slate-900 tabular-nums">
                           {formatPrice(product.selling_price)}
                         </span>
 
-                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
+                        <span className="text-[11px] font-semibold text-emerald-700">
                           {formatAvailability(product.availability_status)}
                         </span>
                       </div>
@@ -624,14 +630,14 @@ export default function PublicStorefrontPage({
         </section>
 
         {storefront.location && (
-          <section className="mx-auto max-w-7xl px-5 py-14">
-            <div className="flex items-start gap-4 rounded-2xl border border-slate-200 p-6">
+          <section className="mx-auto max-w-7xl px-5 py-12">
+            <div className="flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-6">
               <div className="rounded-xl bg-emerald-50 p-3 text-emerald-700">
                 <MapPin size={22} />
               </div>
 
               <div>
-                <h2 className="text-lg font-bold">Our location</h2>
+                <h2 className="text-base font-bold text-slate-900">Our location</h2>
                 <p className="mt-1 text-sm text-slate-600">
                   {storefront.location}
                 </p>
@@ -646,7 +652,7 @@ export default function PublicStorefrontPage({
           <div>
             <p className="font-bold">{storefront.public_name}</p>
             <p className="mt-1 text-xs text-slate-400">
-              Business website powered by Growvia
+              Powered by Growvia · Smart Business Growth App
             </p>
           </div>
 
@@ -654,7 +660,7 @@ export default function PublicStorefrontPage({
             href="/"
             className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white"
           >
-            Discover Growvia
+            <span>Discover Growvia</span>
             <ExternalLink size={14} />
           </a>
         </div>

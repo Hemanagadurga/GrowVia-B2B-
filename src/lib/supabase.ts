@@ -9,6 +9,15 @@ export interface SupabaseEnvValidationResult {
   errorMessage: string | null;
 }
 
+export interface SupabasePublicConfigResponse {
+  configured: boolean;
+  url: string | null;
+  anonKey: string | null;
+  missingVariables?: SupabaseEnvVarName[];
+  invalidVariables?: SupabaseEnvVarName[];
+  errorMessage?: string | null;
+}
+
 export class SupabaseConfigurationError extends Error {
   readonly missingVariables: SupabaseEnvVarName[];
   readonly invalidVariables: SupabaseEnvVarName[];
@@ -30,6 +39,10 @@ const PLACEHOLDER_VALUES = new Set([
   'MY_SUPABASE_ANON_OR_PUBLISHABLE_KEY',
   'https://your-project-ref.supabase.co',
 ]);
+
+let runtimeConfigCache: { url: string; anonKey: string } | null = null;
+let runtimeFetchError: string | null = null;
+let runtimeConfigLoadPromise: Promise<SupabaseEnvValidationResult> | null = null;
 
 function isValidHttpUrl(rawUrl: string): boolean {
   try {
@@ -60,7 +73,7 @@ function isDisallowedSecretKey(rawKey: string): boolean {
   }
 }
 
-function readSupabaseEnv(): { url: string; anonKey: string } {
+function readBuildTimeSupabaseEnv(): { url: string; anonKey: string } {
   const rawUrl = import.meta.env.VITE_SUPABASE_URL;
   const rawAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
@@ -70,12 +83,7 @@ function readSupabaseEnv(): { url: string; anonKey: string } {
   };
 }
 
-/**
- * Validates required frontend Supabase environment variables without ever
- * exposing or logging their values.
- */
-export function validateSupabaseEnv(): SupabaseEnvValidationResult {
-  const { url, anonKey } = readSupabaseEnv();
+function validateCredentialPair(url: string, anonKey: string): SupabaseEnvValidationResult {
   const missingVariables: SupabaseEnvVarName[] = [];
   const invalidVariables: SupabaseEnvVarName[] = [];
 
@@ -124,6 +132,105 @@ export function validateSupabaseEnv(): SupabaseEnvValidationResult {
     invalidVariables,
     errorMessage: messages.join(' '),
   };
+}
+
+function readSupabaseEnv(): { url: string; anonKey: string } {
+  const buildEnv = readBuildTimeSupabaseEnv();
+  const buildValidation = validateCredentialPair(buildEnv.url, buildEnv.anonKey);
+  if (buildValidation.isValid) {
+    return buildEnv;
+  }
+
+  if (runtimeConfigCache) {
+    return runtimeConfigCache;
+  }
+
+  return buildEnv;
+}
+
+/**
+ * Validates required frontend Supabase environment variables without ever
+ * exposing or logging their values.
+ */
+export function validateSupabaseEnv(): SupabaseEnvValidationResult {
+  const { url, anonKey } = readSupabaseEnv();
+  const validation = validateCredentialPair(url, anonKey);
+  if (!validation.isValid && runtimeFetchError) {
+    return {
+      ...validation,
+      errorMessage: runtimeFetchError,
+    };
+  }
+  return validation;
+}
+
+/**
+ * Ensures Supabase public config is loaded from either Vite's import.meta.env
+ * (preferred first option) or the server's /api/supabase-config fallback.
+ * Concurrent calls share a single in-flight request.
+ */
+export async function ensureSupabaseConfigLoaded(): Promise<SupabaseEnvValidationResult> {
+  const current = validateSupabaseEnv();
+  if (current.isValid) {
+    return current;
+  }
+
+  if (typeof window === 'undefined' || typeof fetch !== 'function') {
+    return current;
+  }
+
+  if (runtimeConfigLoadPromise) {
+    return runtimeConfigLoadPromise;
+  }
+
+  runtimeConfigLoadPromise = (async () => {
+    try {
+      const response = await fetch('/api/supabase-config', {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+        },
+        cache: 'no-store',
+      });
+
+      if (!response.ok) {
+        runtimeFetchError = `Unable to load Supabase runtime configuration (HTTP ${response.status}).`;
+        return validateSupabaseEnv();
+      }
+
+      const data = (await response.json()) as Partial<SupabasePublicConfigResponse>;
+      const url = typeof data.url === 'string' ? data.url.trim() : '';
+      const anonKey = typeof data.anonKey === 'string' ? data.anonKey.trim() : '';
+
+      const serverValidation = validateCredentialPair(url, anonKey);
+      if (data.configured && serverValidation.isValid) {
+        runtimeConfigCache = { url, anonKey };
+        runtimeFetchError = null;
+        return serverValidation;
+      }
+
+      runtimeFetchError =
+        typeof data.errorMessage === 'string' && data.errorMessage.trim()
+          ? data.errorMessage.trim()
+          : serverValidation.errorMessage;
+      return {
+        isValid: false,
+        missingVariables:
+          data.missingVariables ?? serverValidation.missingVariables,
+        invalidVariables:
+          data.invalidVariables ?? serverValidation.invalidVariables,
+        errorMessage: runtimeFetchError,
+      };
+    } catch {
+      runtimeFetchError =
+        'Unable to reach the Growvia server for Supabase runtime configuration.';
+      return validateSupabaseEnv();
+    } finally {
+      runtimeConfigLoadPromise = null;
+    }
+  })();
+
+  return runtimeConfigLoadPromise;
 }
 
 let supabaseInstance: SupabaseClient | null = null;

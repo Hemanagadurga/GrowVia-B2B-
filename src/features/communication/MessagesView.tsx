@@ -1,5 +1,6 @@
 import { type FormEvent, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   MessageSquare,
   Plus,
   Search,
@@ -38,6 +39,7 @@ export function MessagesView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [composerText, setComposerText] = useState('');
   const [composerError, setComposerError] = useState<string | null>(null);
+  const [mobileShowChat, setMobileShowChat] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [newRecipientId, setNewRecipientId] = useState(
     discoverSuppliers[0]?.id ?? ''
@@ -65,6 +67,7 @@ export function MessagesView() {
     setActiveThreadId(id);
     markThreadRead(id);
     setComposerError(null);
+    setMobileShowChat(true);
   }
 
   function handleSend(event: FormEvent<HTMLFormElement>) {
@@ -97,6 +100,7 @@ export function MessagesView() {
       sender_role: activeRole,
     });
     setActiveThreadId(threadId);
+    setMobileShowChat(true);
     setNewChatOpen(false);
     setNewSubject('');
     setNewInitialMessage('');
@@ -106,10 +110,10 @@ export function MessagesView() {
     <div className="space-y-4">
       <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
         {/* Header Bar */}
-        <div className="flex flex-col gap-3 border-b border-slate-200 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 sm:px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-medium text-emerald-700">
-              Growvia Direct Inquiries · Stored in localStorage
+              Direct B2B &amp; Storefront Inquiries
             </p>
             <h1 className="text-xl font-bold tracking-tight text-slate-900">
               Messages &amp; Trade Conversations
@@ -129,7 +133,7 @@ export function MessagesView() {
         {newChatOpen && (
           <form
             onSubmit={handleStartNewChat}
-            className="border-b border-slate-200 bg-slate-50/70 p-6 space-y-4"
+            className="border-b border-slate-200 bg-slate-50/70 p-5 sm:p-6 space-y-4"
           >
             <h2 className="text-sm font-semibold text-slate-900">
               Start a conversation with a supplier
@@ -197,10 +201,14 @@ export function MessagesView() {
           </form>
         )}
 
-        {/* Split Pane */}
+        {/* Split Pane (Responsive Mobile List/Chat Toggle) */}
         <div className="grid grid-cols-1 md:grid-cols-12 min-h-[520px]">
           {/* Thread List */}
-          <aside className="md:col-span-5 lg:col-span-4 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col">
+          <aside
+            className={`${
+              mobileShowChat && activeThread ? 'hidden md:flex' : 'flex'
+            } md:col-span-5 lg:col-span-4 border-b md:border-b-0 md:border-r border-slate-200 flex-col`}
+          >
             <div className="p-3 border-b border-slate-200">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -265,7 +273,11 @@ export function MessagesView() {
           </aside>
 
           {/* Active Thread */}
-          <div className="md:col-span-7 lg:col-span-8 flex flex-col justify-between bg-slate-50/40">
+          <div
+            className={`${
+              mobileShowChat && activeThread ? 'flex' : 'hidden md:flex'
+            } md:col-span-7 lg:col-span-8 flex-col justify-between bg-slate-50/40`}
+          >
             {!activeThread ? (
               <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2">
                 <MessageSquare className="h-8 w-8 text-slate-400" />
@@ -278,18 +290,30 @@ export function MessagesView() {
               </div>
             ) : (
               <>
-                <div className="border-b border-slate-200 bg-white px-6 py-4">
-                  <p className="text-xs text-slate-500">
-                    {GROWVIA_ROLE_LABELS[activeThread.counterparty_role]} ·{' '}
-                    {activeThread.counterparty_location}
-                  </p>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    {activeThread.counterparty_name}
-                  </h2>
-                  <p className="text-xs text-slate-600">{activeThread.subject}</p>
+                <div className="border-b border-slate-200 bg-white px-5 sm:px-6 py-4 flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setMobileShowChat(false)}
+                    className="md:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 shrink-0"
+                    aria-label="Back to conversations list"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
+                  <div className="min-w-0">
+                    <p className="text-xs text-slate-500 truncate">
+                      {GROWVIA_ROLE_LABELS[activeThread.counterparty_role]} ·{' '}
+                      {activeThread.counterparty_location}
+                    </p>
+                    <h2 className="text-sm font-bold text-slate-900 truncate">
+                      {activeThread.counterparty_name}
+                    </h2>
+                    <p className="text-xs text-slate-600 truncate">
+                      {activeThread.subject}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex-1 space-y-3 overflow-y-auto p-6">
+                <div className="flex-1 space-y-3 overflow-y-auto p-5 sm:p-6">
                   {activeThread.messages.length === 0 ? (
                     <p className="text-xs text-slate-500 text-center py-8">
                       No messages in this thread yet. Write your first message
@@ -312,7 +336,7 @@ export function MessagesView() {
                         >
                           <p className="font-semibold opacity-90 mb-1">
                             {msg.sender_name} ·{' '}
-                            <span className="font-normal">
+                            <span className="font-normal tabular-nums">
                               {formatMessageTime(msg.sent_at)}
                             </span>
                           </p>

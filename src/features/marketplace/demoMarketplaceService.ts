@@ -2,7 +2,6 @@ import type {
   DemoConnectionRequest,
   DemoConnectionStatus,
   DemoProduct,
-  DemoProductInput,
   DemoSupplier,
 } from '../../types/demoMarketplace';
 import type { BusinessProfileModulesBundle } from '../../types/businessProfile';
@@ -17,7 +16,6 @@ import {
   SEEDED_DEMO_SUPPLIERS,
 } from './demoMarketplaceSeed';
 
-const DEMO_PRODUCTS_STORAGE_KEY = 'growvia:demo-marketplace:products:v1';
 const DEMO_CONNECTIONS_STORAGE_KEY = 'growvia:demo-marketplace:connections:v1';
 
 function createClientId(prefix: string): string {
@@ -41,7 +39,10 @@ function readStorageArray<T>(key: string): T[] {
   }
 }
 
-function writeStorageArray<T>(key: string, items: readonly T[]): { ok: boolean; errorMessage: string | null } {
+function writeStorageArray<T>(
+  key: string,
+  items: readonly T[]
+): { ok: boolean; errorMessage: string | null } {
   if (typeof window === 'undefined' || !window.localStorage) {
     return {
       ok: false,
@@ -54,12 +55,14 @@ function writeStorageArray<T>(key: string, items: readonly T[]): { ok: boolean; 
   } catch {
     return {
       ok: false,
-      errorMessage: 'Unable to save demo marketplace data to localStorage.',
+      errorMessage: 'Unable to save demo connection data to localStorage.',
     };
   }
 }
 
-export function isValidProductImageInput(rawValue: string | null | undefined): boolean {
+export function isValidProductImageInput(
+  rawValue: string | null | undefined
+): boolean {
   if (!rawValue || !rawValue.trim()) return true;
   const trimmed = rawValue.trim();
   if (trimmed.startsWith('preset:')) {
@@ -68,199 +71,15 @@ export function isValidProductImageInput(rawValue: string | null | undefined): b
   return sanitizeHttpUrl(trimmed) !== null;
 }
 
-export function normalizeProductImageForStorage(rawValue: string | null | undefined): string | null {
+export function normalizeProductImageForStorage(
+  rawValue: string | null | undefined
+): string | null {
   if (!rawValue || !rawValue.trim()) return null;
   const trimmed = rawValue.trim();
   if (trimmed.startsWith('preset:')) {
     return resolveProductImageSrc(trimmed) !== trimmed ? trimmed : null;
   }
   return sanitizeHttpUrl(trimmed);
-}
-
-export function loadUserDemoProducts(): DemoProduct[] {
-  const stored = readStorageArray<DemoProduct>(DEMO_PRODUCTS_STORAGE_KEY);
-  return stored.filter(
-    (item) =>
-      item &&
-      typeof item.id === 'string' &&
-      typeof item.supplier_id === 'string' &&
-      typeof item.owner_id === 'string' &&
-      !item.is_demo_seeded
-  );
-}
-
-export function saveWholesalerDemoProduct(params: {
-  supplier: BusinessProfile;
-  expectedUserId: string;
-  productId?: string;
-  input: DemoProductInput;
-}): { ok: boolean; product: DemoProduct | null; errorMessage: string | null } {
-  if (params.supplier.owner_id !== params.expectedUserId) {
-    return {
-      ok: false,
-      product: null,
-      errorMessage: 'You can only manage products for your own wholesaler business.',
-    };
-  }
-
-  if (params.supplier.role !== 'wholesaler') {
-    return {
-      ok: false,
-      product: null,
-      errorMessage: 'Switch to a wholesaler business profile to manage wholesale products.',
-    };
-  }
-
-  const trimmedName = params.input.name.trim();
-  const trimmedCategory = params.input.category.trim();
-  const trimmedUnit = params.input.unit_label.trim();
-
-  if (trimmedName.length < 2) {
-    return {
-      ok: false,
-      product: null,
-      errorMessage: 'Product name must be at least 2 characters.',
-    };
-  }
-  if (!trimmedCategory) {
-    return {
-      ok: false,
-      product: null,
-      errorMessage: 'Select or enter a product category.',
-    };
-  }
-  if (!Number.isFinite(params.input.wholesale_price) || params.input.wholesale_price <= 0) {
-    return {
-      ok: false,
-      product: null,
-      errorMessage: 'Wholesale price must be greater than 0.',
-    };
-  }
-  if (!trimmedUnit) {
-    return {
-      ok: false,
-      product: null,
-      errorMessage: 'Unit label (for example: kg, piece, carton) is required.',
-    };
-  }
-  if (!Number.isInteger(params.input.moq) || params.input.moq < 1) {
-    return {
-      ok: false,
-      product: null,
-      errorMessage: 'Minimum order quantity (MOQ) must be a whole number of at least 1.',
-    };
-  }
-  if (!isValidProductImageInput(params.input.image_url)) {
-    return {
-      ok: false,
-      product: null,
-      errorMessage: 'Product image URL must start with http:// or https://, or use a studio preset.',
-    };
-  }
-
-  const current = loadUserDemoProducts();
-  const now = new Date().toISOString();
-
-  if (params.productId) {
-    const existing = current.find((item) => item.id === params.productId);
-    if (!existing) {
-      return {
-        ok: false,
-        product: null,
-        errorMessage: 'Product record was not found or belongs to another supplier.',
-      };
-    }
-    if (
-      existing.owner_id !== params.expectedUserId ||
-      existing.supplier_id !== params.supplier.id ||
-      existing.is_demo_seeded
-    ) {
-      return {
-        ok: false,
-        product: null,
-        errorMessage: 'You cannot edit products belonging to another supplier.',
-      };
-    }
-
-    const updated: DemoProduct = {
-      ...existing,
-      name: trimmedName,
-      category: trimmedCategory,
-      description: params.input.description.trim(),
-      image_url: normalizeProductImageForStorage(params.input.image_url),
-      wholesale_price: Math.round(params.input.wholesale_price * 100) / 100,
-      unit_label: trimmedUnit,
-      moq: params.input.moq,
-      is_published: params.input.is_published,
-      updated_at: now,
-    };
-
-    const nextList = current.map((item) => (item.id === updated.id ? updated : item));
-    const saved = writeStorageArray(DEMO_PRODUCTS_STORAGE_KEY, nextList);
-    if (!saved.ok) {
-      return { ok: false, product: null, errorMessage: saved.errorMessage };
-    }
-    return { ok: true, product: updated, errorMessage: null };
-  }
-
-  const created: DemoProduct = {
-    id: createClientId('prod'),
-    supplier_id: params.supplier.id,
-    owner_id: params.expectedUserId,
-    name: trimmedName,
-    category: trimmedCategory,
-    description: params.input.description.trim(),
-    image_url: normalizeProductImageForStorage(params.input.image_url),
-    wholesale_price: Math.round(params.input.wholesale_price * 100) / 100,
-    unit_label: trimmedUnit,
-    moq: params.input.moq,
-    is_published: params.input.is_published,
-    is_demo_seeded: false,
-    created_at: now,
-    updated_at: now,
-  };
-
-  const saved = writeStorageArray(DEMO_PRODUCTS_STORAGE_KEY, [created, ...current]);
-  if (!saved.ok) {
-    return { ok: false, product: null, errorMessage: saved.errorMessage };
-  }
-  return { ok: true, product: created, errorMessage: null };
-}
-
-export function deleteWholesalerDemoProduct(params: {
-  supplier: BusinessProfile;
-  expectedUserId: string;
-  productId: string;
-}): { ok: boolean; errorMessage: string | null } {
-  if (params.supplier.owner_id !== params.expectedUserId) {
-    return {
-      ok: false,
-      errorMessage: 'You can only delete products for your own wholesaler business.',
-    };
-  }
-
-  const current = loadUserDemoProducts();
-  const existing = current.find((item) => item.id === params.productId);
-  if (!existing) {
-    return {
-      ok: false,
-      errorMessage: 'Product not found or cannot be deleted.',
-    };
-  }
-
-  if (
-    existing.owner_id !== params.expectedUserId ||
-    existing.supplier_id !== params.supplier.id ||
-    existing.is_demo_seeded
-  ) {
-    return {
-      ok: false,
-      errorMessage: 'You cannot delete products belonging to another supplier.',
-    };
-  }
-
-  const nextList = current.filter((item) => item.id !== params.productId);
-  return writeStorageArray(DEMO_PRODUCTS_STORAGE_KEY, nextList);
 }
 
 export function loadDemoConnectionRequests(): DemoConnectionRequest[] {

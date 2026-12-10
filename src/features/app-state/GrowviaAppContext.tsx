@@ -9,7 +9,12 @@ import {
 } from 'react';
 import type { GrowviaRole } from '../../types/growvia';
 import type {
+  ProductAudienceVisibility,
+  ProductAvailabilityStatus,
+} from '../../types/demoMarketplace';
+import type {
   AppSection,
+  CartItem,
   CollaborationOpportunity,
   CollaborationRequest,
   ConversationThread,
@@ -20,11 +25,19 @@ import type {
   NotificationCategory,
   NotificationItem,
   NotificationPreferences,
+  OrderRecord,
   PersonalProfileExtras,
   RoleCatalogProduct,
   SupportTicketRecord,
 } from '../../types/growviaApp';
 import { useAuth } from '../auth/AuthContext';
+import { useBusinesses } from '../businesses/BusinessContext';
+import { useDemoMarketplace } from '../marketplace/DemoMarketplaceContext';
+import {
+  deleteProductFromSupabase,
+  saveProductToSupabase,
+  toRoleCatalogProduct,
+} from '../marketplace/supabaseProductService';
 import {
   fetchFeedPostsFromSupabase,
   createFeedPostInSupabase,
@@ -53,7 +66,6 @@ interface PersistedGrowviaAppState {
   partneredBusinessIds: string[];
   collaborationOpportunities: CollaborationOpportunity[];
   collaborationRequests: CollaborationRequest[];
-  roleCatalogProducts: RoleCatalogProduct[];
   conversations: ConversationThread[];
   notifications: NotificationItem[];
   notificationPreferences: NotificationPreferences;
@@ -62,6 +74,9 @@ interface PersistedGrowviaAppState {
   customerPreferences: CustomerPreferencesData;
   supportTickets: SupportTicketRecord[];
   compareProductIds: string[];
+  cartItems: CartItem[];
+  orders: OrderRecord[];
+  likedProductIds: string[];
 }
 
 function getStorageKey(userId: string | null): string {
@@ -81,7 +96,6 @@ function createInitialState(): PersistedGrowviaAppState {
     partneredBusinessIds: ['demo-supplier-deccan-spice'],
     collaborationOpportunities: [...SEEDED_COLLABORATIONS],
     collaborationRequests: [...SEEDED_COLLAB_REQUESTS],
-    roleCatalogProducts: [...SEEDED_ROLE_PRODUCTS],
     conversations: [...SEEDED_CONVERSATIONS],
     notifications: [...SEEDED_NOTIFICATIONS],
     notificationPreferences: { ...DEFAULT_NOTIFICATION_PREFERENCES },
@@ -90,6 +104,9 @@ function createInitialState(): PersistedGrowviaAppState {
     customerPreferences: { ...DEFAULT_CUSTOMER_PREFERENCES },
     supportTickets: [],
     compareProductIds: [],
+    cartItems: [],
+    orders: [],
+    likedProductIds: [],
   };
 }
 
@@ -103,9 +120,10 @@ function loadState(userId: string | null): PersistedGrowviaAppState {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedGrowviaAppState>;
     return {
-      feedPosts: Array.isArray(parsed.feedPosts) && parsed.feedPosts.length > 0
-        ? parsed.feedPosts
-        : fallback.feedPosts,
+      feedPosts:
+        Array.isArray(parsed.feedPosts) && parsed.feedPosts.length > 0
+          ? parsed.feedPosts
+          : fallback.feedPosts,
       partneredBusinessIds: Array.isArray(parsed.partneredBusinessIds)
         ? parsed.partneredBusinessIds
         : fallback.partneredBusinessIds,
@@ -117,11 +135,6 @@ function loadState(userId: string | null): PersistedGrowviaAppState {
       collaborationRequests: Array.isArray(parsed.collaborationRequests)
         ? parsed.collaborationRequests
         : fallback.collaborationRequests,
-      roleCatalogProducts:
-        Array.isArray(parsed.roleCatalogProducts) &&
-        parsed.roleCatalogProducts.length > 0
-          ? parsed.roleCatalogProducts
-          : fallback.roleCatalogProducts,
       conversations:
         Array.isArray(parsed.conversations) && parsed.conversations.length > 0
           ? parsed.conversations
@@ -148,6 +161,11 @@ function loadState(userId: string | null): PersistedGrowviaAppState {
       compareProductIds: Array.isArray(parsed.compareProductIds)
         ? parsed.compareProductIds.slice(0, 3)
         : [],
+      cartItems: Array.isArray(parsed.cartItems) ? parsed.cartItems : [],
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+      likedProductIds: Array.isArray(parsed.likedProductIds)
+        ? parsed.likedProductIds
+        : [],
     };
   } catch {
     return fallback;
@@ -157,11 +175,20 @@ function loadState(userId: string | null): PersistedGrowviaAppState {
 export interface RoleCatalogProductInput {
   name: string;
   category: string;
+  subcategory?: string | null;
+  product_type?: string | null;
   description: string;
   image_url: string | null;
+  image_file?: File | null;
   price: number;
+  selling_price?: number;
+  wholesale_price?: number | null;
   unit_label: string;
   moq: number;
+  bulk_pricing?: string | null;
+  stock_quantity?: number | null;
+  availability_status?: ProductAvailabilityStatus;
+  audience_visibility?: ProductAudienceVisibility;
   lead_time: string;
   specifications: string;
   is_published: boolean;
@@ -205,7 +232,18 @@ interface GrowviaAppContextValue {
     rating: number;
     text: string;
     author_role: GrowviaRole;
+    image_url?: string | null;
   }) => { ok: boolean; errorMessage: string | null };
+
+  cartItems: CartItem[];
+  orders: OrderRecord[];
+  likedProductIds: string[];
+  addToCart: (item: Omit<CartItem, 'id' | 'quantity'> & { quantity?: number }) => void;
+  removeFromCart: (itemId: string) => void;
+  updateCartQuantity: (itemId: string, quantity: number) => void;
+  clearCart: () => void;
+  placeOrder: () => { ok: boolean; orderId: string | null; errorMessage: string | null };
+  toggleLikeProduct: (productId: string) => void;
 
   createCollaborationOpportunity: (input: {
     brand_name: string;
@@ -230,11 +268,17 @@ interface GrowviaAppContextValue {
 
   saveRoleCatalogProduct: (params: {
     businessId: string;
-    role: 'seller' | 'manufacturer';
+    role: 'seller' | 'manufacturer' | 'wholesaler';
     productId?: string;
     input: RoleCatalogProductInput;
-  }) => { ok: boolean; product: RoleCatalogProduct | null; errorMessage: string | null };
-  deleteRoleCatalogProduct: (productId: string) => void;
+  }) => Promise<{
+    ok: boolean;
+    product: RoleCatalogProduct | null;
+    errorMessage: string | null;
+  }>;
+  deleteRoleCatalogProduct: (
+    productId: string
+  ) => Promise<{ ok: boolean; errorMessage: string | null }>;
 
   toggleCompareProduct: (productId: string) => { added: boolean; limitReached: boolean };
   clearCompareProducts: () => void;
@@ -279,7 +323,9 @@ interface GrowviaAppContextValue {
 const GrowviaAppContext = createContext<GrowviaAppContextValue | null>(null);
 
 export function GrowviaAppProvider({ children }: { children: ReactNode }) {
-  const { user, profile } = useAuth();
+  const { user, profile, initializing, envStatus } = useAuth();
+  const { businessProfiles } = useBusinesses();
+  const { allDatabaseProducts, refreshMarketplace } = useDemoMarketplace();
   const userId = user?.id ?? null;
 
   const displayName =
@@ -308,6 +354,10 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   useEffect(() => {
+    if (initializing || !envStatus.isValid) {
+      return;
+    }
+
     let active = true;
     Promise.all([
       fetchFeedPostsFromSupabase(),
@@ -330,7 +380,7 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [envStatus.isValid, initializing, userId]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.localStorage) return;
@@ -393,8 +443,8 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
                   user_id: userId ?? 'guest',
                   category: 'growth' as const,
                   title: `Added ${businessName} as a Partner`,
-                  body: 'Partner updates, promotions, and product offers will appear in your Growth feed.',
-                  target_section: 'growth' as const,
+                  body: 'Partner updates, promotions, and product offers will appear on your Growvia Home feed.',
+                  target_section: 'dashboard' as const,
                   read: false,
                   created_at: new Date().toISOString(),
                   is_demo_seeded: false,
@@ -477,7 +527,7 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
   );
 
   const addReviewToPost = useCallback<GrowviaAppContextValue['addReviewToPost']>(
-    ({ postId, rating, text, author_role }) => {
+    ({ postId, rating, text, author_role, image_url }) => {
       const trimmed = text.trim();
       if (trimmed.length < 3) {
         return {
@@ -492,6 +542,7 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
         author_role,
         rating: clampedRating,
         text: trimmed,
+        image_url: image_url ?? null,
         created_at: new Date().toISOString(),
         is_demo_seeded: false,
       };
@@ -662,99 +713,138 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const roleCatalogProducts = useMemo<RoleCatalogProduct[]>(() => {
+    const dbSellerAndMfg = allDatabaseProducts
+      .filter(
+        (prod) =>
+          prod.catalog_role === 'seller' ||
+          prod.catalog_role === 'manufacturer'
+      )
+      .map(toRoleCatalogProduct);
+
+    return [...dbSellerAndMfg, ...SEEDED_ROLE_PRODUCTS];
+  }, [allDatabaseProducts]);
+
   const saveRoleCatalogProduct = useCallback<
     GrowviaAppContextValue['saveRoleCatalogProduct']
   >(
-    ({ businessId, role, productId, input }) => {
-      const name = input.name.trim();
-      if (name.length < 2) {
+    async ({ businessId, role, productId, input }) => {
+      if (!userId) {
         return {
           ok: false,
           product: null,
-          errorMessage: 'Product name must be at least 2 characters.',
-        };
-      }
-      if (!Number.isFinite(input.price) || input.price <= 0) {
-        return {
-          ok: false,
-          product: null,
-          errorMessage: 'Price must be greater than 0.',
-        };
-      }
-      if (!Number.isInteger(input.moq) || input.moq < 1) {
-        return {
-          ok: false,
-          product: null,
-          errorMessage: 'Minimum quantity must be at least 1.',
+          errorMessage: 'Sign in before managing catalog products.',
         };
       }
 
-      const now = new Date().toISOString();
-      if (productId) {
-        let updatedProduct: RoleCatalogProduct | null = null;
-        setState((prev) => ({
-          ...prev,
-          roleCatalogProducts: prev.roleCatalogProducts.map((prod) => {
-            if (prod.id !== productId) return prod;
-            updatedProduct = {
-              ...prod,
-              name,
-              category: input.category.trim() || 'General',
-              description: input.description.trim(),
-              image_url: input.image_url,
-              price: Math.round(input.price * 100) / 100,
-              unit_label: input.unit_label.trim() || 'unit',
-              moq: input.moq,
-              lead_time: input.lead_time.trim() || '3–5 business days',
-              specifications: input.specifications.trim(),
-              is_published: input.is_published,
-              is_promoted: input.is_promoted,
-              updated_at: now,
-            };
-            return updatedProduct;
-          }),
-        }));
-        return { ok: true, product: updatedProduct, errorMessage: null };
+      const business = businessProfiles.find((b) => b.id === businessId);
+      if (!business) {
+        return {
+          ok: false,
+          product: null,
+          errorMessage: 'Select or create an active business profile first.',
+        };
       }
 
-      const created: RoleCatalogProduct = {
-        id: createId(`cat-${role}`),
-        business_id: businessId,
-        owner_id: userId ?? 'local-user',
-        role,
-        name,
-        category: input.category.trim() || 'General',
-        description: input.description.trim(),
-        image_url: input.image_url,
-        price: Math.round(input.price * 100) / 100,
-        unit_label: input.unit_label.trim() || 'unit',
-        moq: input.moq,
-        lead_time: input.lead_time.trim() || '3–5 business days',
-        specifications: input.specifications.trim(),
-        is_published: input.is_published,
-        is_promoted: input.is_promoted,
-        is_demo_seeded: false,
-        created_at: now,
-        updated_at: now,
+      const existing = productId
+        ? allDatabaseProducts.find((item) => item.id === productId)
+        : undefined;
+
+      const resolvedSellingPrice =
+        input.selling_price != null ? input.selling_price : input.price;
+      const resolvedVisibility =
+        input.audience_visibility ?? (input.is_published ? 'public' : 'private');
+      const resolvedAvailability =
+        input.availability_status ?? 'Ready to Ship';
+      const defaultType =
+        role === 'wholesaler'
+          ? 'wholesale'
+          : role === 'manufacturer'
+            ? 'oem'
+            : 'retail';
+
+      const res = await saveProductToSupabase({
+        business,
+        expectedUserId: userId,
+        productId,
+        existingStoragePath: existing?.image_storage_path ?? null,
+        existingBucket: existing?.image_bucket ?? null,
+        input: {
+          name: input.name,
+          category: input.category,
+          subcategory: input.subcategory ?? null,
+          product_type: input.product_type?.trim() || defaultType,
+          description: input.description,
+          image_url: input.image_url,
+          image_file: input.image_file,
+          selling_price: resolvedSellingPrice,
+          wholesale_price:
+            input.wholesale_price !== undefined ? input.wholesale_price : null,
+          moq: input.moq,
+          bulk_pricing:
+            input.bulk_pricing !== undefined
+              ? input.bulk_pricing
+              : input.specifications.trim() || null,
+          stock_quantity:
+            input.stock_quantity !== undefined ? input.stock_quantity : null,
+          availability_status: resolvedAvailability,
+          audience_visibility: resolvedVisibility,
+          is_published: resolvedVisibility !== 'private',
+        },
+      });
+
+      if (!res.ok || !res.product) {
+        return {
+          ok: false,
+          product: null,
+          errorMessage:
+            res.errorMessage ?? 'Unable to save product to Supabase.',
+        };
+      }
+
+      await refreshMarketplace();
+
+      return {
+        ok: true,
+        product: toRoleCatalogProduct(res.product),
+        errorMessage: null,
       };
-
-      setState((prev) => ({
-        ...prev,
-        roleCatalogProducts: [created, ...prev.roleCatalogProducts],
-      }));
-      return { ok: true, product: created, errorMessage: null };
     },
-    [userId]
+    [allDatabaseProducts, businessProfiles, refreshMarketplace, userId]
   );
 
-  const deleteRoleCatalogProduct = useCallback((productId: string) => {
-    setState((prev) => ({
-      ...prev,
-      roleCatalogProducts: prev.roleCatalogProducts.filter(
-        (prod) => prod.id !== productId || prod.is_demo_seeded
-      ),
-    }));
-  }, []);
+  const deleteRoleCatalogProduct = useCallback<
+    GrowviaAppContextValue['deleteRoleCatalogProduct']
+  >(
+    async (productId: string) => {
+      if (!userId) {
+        return {
+          ok: false,
+          errorMessage: 'Sign in before deleting catalog products.',
+        };
+      }
+
+      const target = allDatabaseProducts.find((item) => item.id === productId);
+      const res = await deleteProductFromSupabase({
+        productId,
+        expectedUserId: userId,
+        storagePath: target?.image_storage_path ?? null,
+        bucket: target?.image_bucket ?? null,
+      });
+
+      if (!res.ok) {
+        return {
+          ok: false,
+          errorMessage:
+            res.errorMessage ?? 'Failed to delete product from Supabase.',
+        };
+      }
+
+      await refreshMarketplace();
+      return { ok: true, errorMessage: null };
+    },
+    [allDatabaseProducts, refreshMarketplace, userId]
+  );
 
   const toggleCompareProduct = useCallback((productId: string) => {
     let added = false;
@@ -1000,6 +1090,110 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
     return { ok: true, ticket, errorMessage: null };
   }, []);
 
+  const addToCart = useCallback(
+    (input: Omit<CartItem, 'id' | 'quantity'> & { quantity?: number }) => {
+      setState((prev) => {
+        const existingIndex = prev.cartItems.findIndex(
+          (item) => item.productId === input.productId
+        );
+        const qty = input.quantity ?? 1;
+        if (existingIndex >= 0) {
+          const next = [...prev.cartItems];
+          const curr = next[existingIndex];
+          if (curr) {
+            next[existingIndex] = {
+              ...curr,
+              quantity: curr.quantity + qty,
+            };
+          }
+          return { ...prev, cartItems: next };
+        }
+        const newItem: CartItem = {
+          id: createId('cart'),
+          productId: input.productId,
+          name: input.name,
+          price: input.price,
+          imageUrl: input.imageUrl,
+          businessName: input.businessName,
+          quantity: qty,
+          unitLabel: input.unitLabel,
+        };
+        return { ...prev, cartItems: [newItem, ...prev.cartItems] };
+      });
+    },
+    []
+  );
+
+  const removeFromCart = useCallback((itemId: string) => {
+    setState((prev) => ({
+      ...prev,
+      cartItems: prev.cartItems.filter((item) => item.id !== itemId),
+    }));
+  }, []);
+
+  const updateCartQuantity = useCallback((itemId: string, quantity: number) => {
+    const q = Math.max(1, quantity);
+    setState((prev) => ({
+      ...prev,
+      cartItems: prev.cartItems.map((item) =>
+        item.id === itemId ? { ...item, quantity: q } : item
+      ),
+    }));
+  }, []);
+
+  const clearCart = useCallback(() => {
+    setState((prev) => ({ ...prev, cartItems: [] }));
+  }, []);
+
+  const placeOrder = useCallback(() => {
+    if (state.cartItems.length === 0) {
+      return { ok: false, orderId: null, errorMessage: 'Your cart is empty.' };
+    }
+    const totalAmount = state.cartItems.reduce(
+      (sum, item) => sum + item.price * item.quantity,
+      0
+    );
+    const order: OrderRecord = {
+      id: createId('order'),
+      items: [...state.cartItems],
+      totalAmount,
+      status: 'placed',
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      orders: [order, ...prev.orders],
+      cartItems: [],
+      notifications: [
+        {
+          id: createId('notif'),
+          user_id: userId ?? 'guest',
+          category: 'growth',
+          title: `Order Placed Successfully`,
+          body: `Order #${order.id.slice(-6)} placed for ₹${totalAmount.toLocaleString('en-IN')}.`,
+          target_section: 'workspace',
+          read: false,
+          created_at: new Date().toISOString(),
+          is_demo_seeded: false,
+        },
+        ...prev.notifications,
+      ],
+    }));
+    return { ok: true, orderId: order.id, errorMessage: null };
+  }, [state.cartItems, userId]);
+
+  const toggleLikeProduct = useCallback((productId: string) => {
+    setState((prev) => {
+      const exists = prev.likedProductIds.includes(productId);
+      return {
+        ...prev,
+        likedProductIds: exists
+          ? prev.likedProductIds.filter((id) => id !== productId)
+          : [...prev.likedProductIds, productId],
+      };
+    });
+  }, []);
+
   const unreadNotificationsCount = useMemo(
     () => state.notifications.filter((n) => !n.read).length,
     [state.notifications]
@@ -1016,7 +1210,7 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
       partneredBusinessIds: state.partneredBusinessIds,
       collaborationOpportunities: state.collaborationOpportunities,
       collaborationRequests: state.collaborationRequests,
-      roleCatalogProducts: state.roleCatalogProducts,
+      roleCatalogProducts,
       conversations: state.conversations,
       activeThreadId,
       notifications: state.notifications,
@@ -1028,6 +1222,9 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
       customerPreferences: state.customerPreferences,
       supportTickets: state.supportTickets,
       compareProductIds: state.compareProductIds,
+      cartItems: state.cartItems,
+      orders: state.orders,
+      likedProductIds: state.likedProductIds,
       setActiveThreadId,
       togglePartner,
       createFeedPost,
@@ -1051,10 +1248,18 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
       updateCustomerPreferences,
       toggleSavedSupplier,
       submitSupportTicket,
+      addToCart,
+      removeFromCart,
+      updateCartQuantity,
+      clearCart,
+      placeOrder,
+      toggleLikeProduct,
     }),
     [
       activeThreadId,
       addReviewToPost,
+      addToCart,
+      clearCart,
       clearCompareProducts,
       createCollaborationOpportunity,
       createFeedPost,
@@ -1062,8 +1267,11 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
       markAllNotificationsRead,
       markNotificationRead,
       markThreadRead,
+      placeOrder,
       pushNotification,
+      removeFromCart,
       respondCollaborationRequest,
+      roleCatalogProducts,
       saveRoleCatalogProduct,
       sendCollaborationRequest,
       sendThreadMessage,
@@ -1071,8 +1279,10 @@ export function GrowviaAppProvider({ children }: { children: ReactNode }) {
       state,
       submitSupportTicket,
       toggleCompareProduct,
+      toggleLikeProduct,
       togglePartner,
       toggleSavedSupplier,
+      updateCartQuantity,
       unreadMessagesCount,
       unreadNotificationsCount,
       updateCreatorPortfolio,

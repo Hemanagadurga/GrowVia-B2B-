@@ -1,23 +1,31 @@
-
+import { useState } from 'react';
 import {
   ArrowRight,
   Bell,
   Building2,
+  Camera,
+  Check,
   Compass,
   Handshake,
+  MapPin,
   MessageSquare,
   Package,
-  ShieldCheck,
+  Plus,
+  Share2,
   Sparkles,
-  TrendingUp,
+  Store,
+  Tag,
 } from 'lucide-react';
 import { type GrowviaRole, parseGrowviaRole } from '../../types/growvia';
 import type { AppSection } from '../../types/growviaApp';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
 import { useAuth } from '../auth/AuthContext';
 import { useBusinesses } from '../businesses/BusinessContext';
+import { HomeProductFeed } from '../feed/HomeProductFeed';
+import { formatWholesaleInr } from '../marketplace/demoMarketplaceService';
 import { useDemoMarketplace } from '../marketplace/DemoMarketplaceContext';
 import { GROWVIA_ROLE_LABELS } from '../onboarding/activityDefinitions';
+import { useStorefrontSlug } from '../storefront/storefrontSlug';
 
 interface RoleDashboardProps {
   onNavigate: (section: AppSection) => void;
@@ -30,106 +38,18 @@ interface StatCard {
   target: AppSection;
 }
 
-interface HomeQuickActionsProps {
-  activeRole: GrowviaRole;
-  onNavigate: (section: AppSection) => void;
-}
-
-function HomeQuickActions({
-  activeRole,
-  onNavigate,
-}: HomeQuickActionsProps) {
-  const actions = [
-    {
-      label: 'Create a post',
-      description: 'Share an update, offer or promotion',
-      icon: Sparkles,
-      section: 'create' as AppSection,
-    },
-    {
-      label: 'Explore businesses',
-      description: 'Discover shops, suppliers and brands',
-      icon: Compass,
-      section: 'discover' as AppSection,
-    },
-    {
-      label: 'Manage partners',
-      description: 'Build your business network',
-      icon: Handshake,
-      section: 'connections' as AppSection,
-    },
-    {
-      label: 'Messages',
-      description: 'Continue your conversations',
-      icon: MessageSquare,
-      section: 'messages' as AppSection,
-    },
-    {
-      label: 'My workspace',
-      description: 'Manage your business presence',
-      icon: Building2,
-      section: 'workspace' as AppSection,
-    },
-    ...(activeRole === 'retailer' ||
-    activeRole === 'wholesaler' ||
-    activeRole === 'seller' ||
-    activeRole === 'manufacturer'
-      ? [
-          {
-            label: 'Manage products',
-            description: 'View and manage your catalog',
-            icon: Package,
-            section: 'products' as AppSection,
-          },
-        ]
-      : []),
-  ];
-
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-      <div>
-        <h2 className="text-base font-semibold text-slate-900">
-          Quick Actions
-        </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Move quickly between the things you do on Growvia.
-        </p>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {actions.map((action) => {
-          const Icon = action.icon;
-
-          return (
-            <button
-              key={action.section}
-              type="button"
-              onClick={() => onNavigate(action.section)}
-              className="flex min-h-[76px] items-start gap-3 rounded-xl border border-slate-200 p-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
-            >
-              <span className="mt-0.5 rounded-lg bg-emerald-50 p-2">
-                <Icon className="h-4 w-4 text-emerald-700" />
-              </span>
-
-              <span className="min-w-0">
-                <span className="block text-xs font-semibold text-slate-900">
-                  {action.label}
-                </span>
-                <span className="mt-1 block text-xs leading-relaxed text-slate-500">
-                  {action.description}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
+function getInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'GV';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0] ?? ''}${words[1][0] ?? ''}`.toUpperCase();
 }
 
 export function RoleDashboard({ onNavigate }: RoleDashboardProps) {
   const { user, profile, assignedRoles } = useAuth();
   const { activeBusiness, roleBusinessProfiles } = useBusinesses();
+  const { slug: storefrontSlug } = useStorefrontSlug(activeBusiness);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const {
     discoverProducts,
@@ -150,11 +70,11 @@ export function RoleDashboard({ onNavigate }: RoleDashboardProps) {
     notifications,
     markNotificationRead,
     customerPreferences,
+    creatorPortfolio,
   } = useGrowviaApp();
 
   const activeRole: GrowviaRole =
     parseGrowviaRole(profile?.active_role) ?? 'retailer';
-
   const roleLabel = GROWVIA_ROLE_LABELS[activeRole];
 
   const displayName =
@@ -184,491 +104,587 @@ export function RoleDashboard({ onNavigate }: RoleDashboardProps) {
       ? wholesalerRequests.filter((r) => r.supplier_id === activeBusiness.id)
       : [];
 
-  const activeWholesalerProductCount =
+  const activeWholesalerProducts =
     activeRole === 'wholesaler' && activeBusiness
-      ? getProductsForSupplier(activeBusiness.id).length
-      : 0;
+      ? getProductsForSupplier(activeBusiness.id)
+      : [];
 
-  const activeSellerOrMfgCount =
+  const activeSellerOrMfgProducts =
     (activeRole === 'seller' || activeRole === 'manufacturer') && activeBusiness
       ? roleCatalogProducts.filter(
           (p) => p.business_id === activeBusiness.id && p.role === activeRole
-        ).length
-      : roleCatalogProducts.filter((p) => p.role === activeRole).length;
+        )
+      : roleCatalogProducts.filter((p) => p.role === activeRole);
 
-  const retailerPendingRequests = scopedRetailerRequests.filter(
-    (request) => request.status === 'pending'
+  const retailerPending = scopedRetailerRequests.filter(
+    (r) => r.status === 'pending'
   );
-
-  const retailerAcceptedRequests = scopedRetailerRequests.filter(
-    (request) => request.status === 'accepted'
+  const retailerAccepted = scopedRetailerRequests.filter(
+    (r) => r.status === 'accepted'
   );
-
-  const retailerRecentRequests = [...scopedRetailerRequests]
+  const recentRetailerRequests = [...scopedRetailerRequests]
     .sort(
       (a, b) =>
         new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
     )
     .slice(0, 4);
 
-  const retailerImportantUpdates = notifications
-    .filter((item) => !item.read)
+  const recentWholesalerRequests = [...scopedWholesalerRequests]
+    .sort(
+      (a, b) =>
+        new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+    )
     .slice(0, 4);
 
-  const retailerPartnerUpdates = feedPosts
-    .filter(
-      (post) =>
-        post.business_id &&
-        partneredBusinessIds.includes(post.business_id)
-    )
-    .slice(0, 3);
+  const unreadAlerts = notifications.filter((n) => !n.read).slice(0, 4);
+  const activeOffers = feedPosts
+    .filter((p) => p.post_type === 'offer' || p.post_type === 'promotion')
+    .slice(0, 4);
 
   const statsByRole: Record<GrowviaRole, StatCard[]> = {
     retailer: [
       {
-        label: 'Wholesale Products',
+        label: 'Wholesale Supply',
         value: String(discoverProducts.length),
-        note: `${discoverSuppliers.length} published suppliers`,
+        note: `${discoverSuppliers.length} suppliers`,
         target: 'discover',
       },
       {
-        label: 'Pending Requests',
-        value: String(retailerPendingRequests.length),
-        note: `${retailerAcceptedRequests.length} accepted requests`,
+        label: 'Sourcing Requests',
+        value: String(retailerPending.length),
+        note: `${retailerAccepted.length} accepted`,
         target: 'connections',
       },
       {
-        label: 'Partners',
+        label: 'Business Partners',
         value: String(partneredBusinessIds.length),
-        note: 'Businesses in your partner network',
+        note: 'Following updates',
         target: 'connections',
       },
-      {
-        label: 'Unread Enquiries',
-        value: String(unreadMessagesCount),
-        note: `${unreadNotificationsCount} unread updates`,
-        target: 'messages',
-      },
+    {
+      label: 'Unread Enquiries',
+      value: String(unreadMessagesCount),
+      note: `${unreadNotificationsCount} alerts`,
+      target: 'messages',
+    },
     ],
-
     wholesaler: [
       {
         label: 'Incoming Requests',
         value: String(
           scopedWholesalerRequests.filter((r) => r.status === 'pending').length
         ),
-        note: `${scopedWholesalerRequests.filter((r) => r.status === 'accepted').length} connected retailers`,
+        note: `${scopedWholesalerRequests.filter((r) => r.status === 'accepted').length} connected`,
         target: 'connections',
       },
       {
         label: 'Catalog SKUs',
-        value: String(activeWholesalerProductCount),
-        note: activeBusiness
-          ? activeBusiness.business_name
-          : 'Select wholesaler profile',
+        value: String(activeWholesalerProducts.length),
+        note: activeBusiness ? activeBusiness.business_name : 'Select profile',
         target: 'products',
       },
       {
         label: 'Business Profiles',
         value: String(roleBusinessProfiles.length),
-        note: 'Wholesaler workspace',
+        note: 'Wholesaler hubs',
         target: 'workspace',
       },
       {
-        label: 'Growth Partners',
+        label: 'Network Partners',
         value: String(partneredBusinessIds.length),
-        note: `${feedPosts.length} feed updates`,
-        target: 'growth',
+        note: `${feedPosts.length} updates on Home`,
+        target: 'connections',
       },
     ],
-
     seller: [
       {
-        label: 'Storefront Profiles',
-        value: String(roleBusinessProfiles.length),
-        note: activeBusiness
-          ? activeBusiness.business_name
-          : 'Create storefront profile',
-        target: 'workspace',
-      },
-      {
         label: 'Storefront Items',
-        value: String(activeSellerOrMfgCount),
-        note: 'Published & draft retail SKUs',
+        value: String(activeSellerOrMfgProducts.length),
+        note: 'Live & draft SKUs',
         target: 'products',
       },
       {
-        label: 'Active Promotions',
+        label: 'Storefronts',
+        value: String(roleBusinessProfiles.length),
+        note: activeBusiness ? activeBusiness.business_name : 'Create storefront',
+        target: 'workspace',
+      },
+      {
+        label: 'Active Offers',
         value: String(
           feedPosts.filter(
             (p) => p.post_type === 'promotion' || p.post_type === 'offer'
           ).length
         ),
-        note: 'In Feed',
-        target: 'growth',
+        note: 'Live on Home',
+        target: 'create',
       },
       {
-        label: 'Customer Inquiries',
+        label: 'Customer Enquiries',
         value: String(unreadMessagesCount),
-        note: 'Direct message threads',
+        note: `${unreadNotificationsCount} alerts`,
         target: 'messages',
       },
     ],
-
     manufacturer: [
       {
-        label: 'Factory Profiles',
-        value: String(roleBusinessProfiles.length),
-        note: activeBusiness
-          ? activeBusiness.business_name
-          : 'Create plant profile',
-        target: 'workspace',
-      },
-      {
-        label: 'OEM Product Lines',
-        value: String(activeSellerOrMfgCount),
-        note: 'MOQ & lead time catalog',
+        label: 'OEM Lines',
+        value: String(activeSellerOrMfgProducts.length),
+        note: 'Factory catalog',
         target: 'products',
       },
       {
-        label: 'Trade Connections',
+        label: 'Factory Profiles',
+        value: String(roleBusinessProfiles.length),
+        note: activeBusiness ? activeBusiness.business_name : 'Create profile',
+        target: 'workspace',
+      },
+      {
+        label: 'Trade Partners',
         value: String(partneredBusinessIds.length),
-        note: 'Wholesale & retail partners',
+        note: 'Network links',
         target: 'connections',
       },
       {
-        label: 'Open Inquiries',
+        label: 'Open Enquiries',
         value: String(unreadMessagesCount),
-        note: `${unreadNotificationsCount} notifications`,
+        note: `${unreadNotificationsCount} alerts`,
         target: 'messages',
       },
     ],
-
     customer: [
       {
-        label: 'Saved Storefronts',
+        label: 'Saved Shops',
         value: String(customerPreferences.saved_supplier_ids.length),
         note: customerPreferences.preferred_city,
         target: 'workspace',
       },
       {
-        label: 'Discover Catalog',
+        label: 'Explore Items',
         value: String(discoverProducts.length + roleCatalogProducts.length),
-        note: 'Verified shops & listings',
+        note: 'Shops & listings',
         target: 'discover',
       },
       {
-        label: 'Offers & Promos',
-        value: String(
-          feedPosts.filter(
-            (p) => p.post_type === 'offer' || p.post_type === 'promotion'
-          ).length
-        ),
-        note: 'Live in Feed',
-        target: 'growth',
+        label: 'Live Offers',
+        value: String(activeOffers.length),
+        note: 'Featured on Home',
+        target: 'discover',
       },
       {
-        label: 'Direct Messages',
+        label: 'Shop Enquiries',
         value: String(unreadMessagesCount),
-        note: 'Shop conversations',
+        note: 'Direct replies',
         target: 'messages',
       },
     ],
-
     creator: [
       {
         label: 'Open Brand Briefs',
         value: String(
           collaborationOpportunities.filter((o) => o.status === 'open').length
         ),
-        note: 'Paid & sample collaborations',
-        target: 'growth',
+        note: 'Campaigns open',
+        target: 'discover',
       },
       {
         label: 'Sent Pitches',
         value: String(collaborationRequests.length),
         note: `${collaborationRequests.filter((r) => r.status === 'accepted').length} accepted`,
-        target: 'growth',
+        target: 'discover',
       },
       {
         label: 'Partner Brands',
         value: String(partneredBusinessIds.length),
-        note: 'Your business partners',
+        note: 'Brand network',
         target: 'connections',
       },
       {
-        label: 'Creator Messages',
+        label: 'Brand Enquiries',
         value: String(unreadMessagesCount),
-        note: 'Brand collaboration threads',
+        note: 'Direct threads',
         target: 'messages',
       },
     ],
   };
 
-  const cards = statsByRole[activeRole];
-
-  const roleGuidance: Record<
+  const primaryActionsByRole: Record<
     GrowviaRole,
-    {
-      title: string;
-      summary: string;
-      primaryAction: { label: string; section: AppSection };
-      secondaryAction: { label: string; section: AppSection };
-    }
+    { label: string; section: AppSection }
   > = {
-    retailer: {
-      title: 'Source wholesale inventory & manage trade terms',
-      summary:
-        'Discover wholesale suppliers, compare products and pricing, manage sourcing requests, and build reliable business partnerships through Growvia.',
-      primaryAction: {
-        label: 'Explore Wholesale Products',
-        section: 'discover',
-      },
-      secondaryAction: {
-        label: 'View Network',
-        section: 'connections',
-      },
-    },
-
-    wholesaler: {
-      title: 'Publish your GrowProfile while protecting wholesale terms',
-      summary:
-        'Manage multiple wholesaler business locations, wholesale-only warehouses, operating schedules, verification evidence, and incoming retailer connection requests.',
-      primaryAction: {
-        label: 'Manage Wholesaler Workspace',
-        section: 'workspace',
-      },
-      secondaryAction: {
-        label: 'Review Incoming Requests',
-        section: 'connections',
-      },
-    },
-
-    seller: {
-      title: 'Showcase your retail storefront & launch offers',
-      summary:
-        'Organize storefront products, publish seasonal offers in Feed, and respond to direct customer inquiries or creator collaboration pitches.',
-      primaryAction: {
-        label: 'Manage Storefront Products',
-        section: 'products',
-      },
-      secondaryAction: {
-        label: 'Publish Feed Update',
-        section: 'growth',
-      },
-    },
-
-    manufacturer: {
-      title: 'Present OEM capacity, MOQ specs & bulk production',
-      summary:
-        'Keep factory profiles, lead times, and production capabilities updated for wholesalers and retailers sourcing direct manufacturing runs.',
-      primaryAction: {
-        label: 'Manage OEM Catalog',
-        section: 'products',
-      },
-      secondaryAction: {
-        label: 'Open Business Workspace',
-        section: 'workspace',
-      },
-    },
-
-    customer: {
-      title: 'Discover trusted shops, product updates & offers',
-      summary:
-        'Save favorite storefronts, browse public GrowProfiles, leave product reviews, and message sellers directly.',
-      primaryAction: {
-        label: 'Discover Shops & Offers',
-        section: 'discover',
-      },
-      secondaryAction: {
-        label: 'Open Feed',
-        section: 'growth',
-      },
-    },
-
-    creator: {
-      title: 'Partner with commerce brands on product storytelling',
-      summary:
-        'Keep your creator media kit updated, pitch open collaboration briefs in Feed, and coordinate deliverables directly in Messages.',
-      primaryAction: {
-        label: 'Explore Collaboration Briefs',
-        section: 'growth',
-      },
-      secondaryAction: {
-        label: 'Update Creator Media Kit',
-        section: 'workspace',
-      },
-    },
+    retailer: { label: 'Explore Suppliers', section: 'discover' },
+    wholesaler: { label: 'Add to Business', section: 'create' },
+    seller: { label: 'Add to Business', section: 'create' },
+    manufacturer: { label: 'Add OEM Product', section: 'create' },
+    customer: { label: 'Explore Businesses', section: 'discover' },
+    creator: { label: 'Explore Opportunities', section: 'discover' },
   };
 
-  const guidance = roleGuidance[activeRole];
-  const latestPosts = feedPosts.slice(0, 3);
+  const cards = statsByRole[activeRole];
+  const primaryAction = primaryActionsByRole[activeRole];
 
-  // Retailer-specific workspace overview
-  if (activeRole === 'retailer') {
-    return (
-      <div className="space-y-6">
-        {/* Retailer Welcome Header */}
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="p-6 sm:p-8">
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-              <div className="max-w-2xl space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                  Retailer Workspace
-                  {activeBusiness
-                    ? ` · ${activeBusiness.business_name}`
-                    : ''}
-                </p>
+  const headerTitle =
+    activeBusiness?.business_name ??
+    (activeRole === 'creator'
+      ? `${displayName} · ${creatorPortfolio.handle}`
+      : displayName);
 
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-                  Welcome back, {displayName}
+  const headerSummary =
+    activeBusiness?.introduction?.trim() ||
+    (activeRole === 'creator'
+      ? creatorPortfolio.bio
+      : activeRole === 'customer'
+        ? `Local shopping preferences set for ${customerPreferences.preferred_city}.`
+        : 'Run your products, share offers, connect with local trade partners, and message buyers directly from your phone.');
+
+  const headerLocation =
+    activeBusiness?.location ||
+    (activeRole === 'creator'
+      ? creatorPortfolio.location
+      : activeRole === 'customer'
+        ? customerPreferences.preferred_city
+        : null);
+
+  function handleShareBusinessLink() {
+    const shareUrl = storefrontSlug
+      ? `${window.location.origin}/store/${storefrontSlug}`
+      : window.location.origin;
+    const shareText = activeBusiness
+      ? `${activeBusiness.business_name} on Growvia — ${shareUrl}`
+      : `${headerTitle} on Growvia — ${shareUrl}`;
+    if (navigator.clipboard) {
+      void navigator.clipboard.writeText(shareText);
+    }
+    setLinkCopied(true);
+    window.setTimeout(() => setLinkCopied(false), 2000);
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Business Profile / Role Header Card */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="p-5 sm:p-7">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-4 min-w-0">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-emerald-50 text-base font-bold text-emerald-900">
+                {activeBusiness?.logo ? (
+                  <img
+                    src={activeBusiness.logo}
+                    alt={activeBusiness.business_name}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span>{getInitials(headerTitle)}</span>
+                )}
+              </div>
+
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                  <span className="font-semibold text-emerald-800">
+                    {roleLabel}
+                  </span>
+                  {activeBusiness?.category && (
+                    <span>· {activeBusiness.category}</span>
+                  )}
+                  {headerLocation && (
+                    <span className="inline-flex items-center gap-1">
+                      · <MapPin className="h-3 w-3 text-slate-400" />
+                      {headerLocation}
+                    </span>
+                  )}
+                  {assignedRoles.length > 1 && (
+                    <span>· {assignedRoles.length} roles enabled</span>
+                  )}
+                </div>
+
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl truncate">
+                  {headerTitle}
                 </h1>
 
-                <p className="text-sm leading-relaxed text-slate-600">
-                  Your business activity, sourcing requests, partners and
-                  important updates — all in one place.
+                <p className="max-w-2xl text-xs leading-relaxed text-slate-600 sm:text-sm line-clamp-2">
+                  {headerSummary}
                 </p>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('discover')}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
-                >
-                  Explore Products
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('growth')}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                >
-                  Open Feed
-                </button>
               </div>
             </div>
-          </div>
 
-          {/* Retailer Overview Cards */}
-          <div className="grid grid-cols-2 border-t border-slate-200 sm:grid-cols-4">
-            {cards.map((card, index) => (
-              <button
-                key={card.label}
-                type="button"
-                onClick={() => onNavigate(card.target)}
-                className={`min-w-0 p-4 text-left transition-colors hover:bg-emerald-50/50 sm:p-5 ${
-                  index > 0 ? 'border-l border-slate-200' : ''
-                } ${index > 1 ? 'border-t border-slate-200 sm:border-t-0' : ''}`}
-              >
-                <p className="text-xs font-medium text-slate-500">
-                  {card.label}
-                </p>
-
-                <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {card.value}
-                </p>
-
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                  {card.note}
-                </p>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Retailer Activity */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Sourcing Requests */}
-          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Sourcing Activity
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Track your connection requests to wholesale suppliers.
-                </p>
-              </div>
-
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => onNavigate('connections')}
-                className="shrink-0 text-xs font-semibold text-emerald-800 hover:underline"
+                onClick={() => onNavigate(primaryAction.section)}
+                className="inline-flex min-h-[44px] sm:min-h-[40px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
               >
-                View all
+                <span>{primaryAction.label}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
               </button>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-amber-50 p-4">
-                <p className="text-xs font-medium text-amber-800">
-                  Awaiting response
-                </p>
-                <p className="mt-1 text-2xl font-bold text-amber-950 tabular-nums">
-                  {retailerPendingRequests.length}
-                </p>
-                <p className="mt-1 text-[11px] text-amber-800">
-                  Pending requests
-                </p>
+              {activeRole !== 'customer' && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('create')}
+                  className="inline-flex min-h-[44px] sm:min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Create Offer</span>
+                </button>
+              )}
+
+              {activeBusiness && (
+                <button
+                  type="button"
+                  onClick={handleShareBusinessLink}
+                  className="inline-flex min-h-[44px] sm:min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                >
+                  {linkCopied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-700" />
+                      <span className="text-emerald-700">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="h-3.5 w-3.5 text-emerald-700" />
+                      <span>Share</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 4-Column KPI Strip */}
+        <div className="grid grid-cols-2 border-t border-slate-200 sm:grid-cols-4">
+          {cards.map((card, index) => (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => onNavigate(card.target)}
+              className={`min-w-0 p-4 text-left transition-colors hover:bg-slate-50/90 sm:px-5 sm:py-4 ${
+                index % 2 === 1 ? 'border-l border-slate-200' : ''
+              } ${index > 0 ? 'sm:border-l sm:border-slate-200' : ''} ${
+                index >= 2 ? 'border-t border-slate-200 sm:border-t-0' : ''
+              }`}
+            >
+              <p className="text-[11px] font-medium text-slate-500">
+                {card.label}
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+                {card.value}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                {card.note}
+              </p>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Role-Based Quick Business Actions */}
+      <section aria-label="Quick business actions" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {activeRole === 'customer' ? (
+          <>
+            <button
+              type="button"
+              onClick={() => onNavigate('discover')}
+              className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <Compass className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-bold text-slate-900">
+                  Explore Businesses
+                </span>
+                <span className="block truncate text-[11px] text-slate-500">
+                  Products &amp; shops
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('workspace')}
+              className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <Store className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-bold text-slate-900">
+                  Saved Shops
+                </span>
+                <span className="block truncate text-[11px] text-slate-500 tabular-nums">
+                  {customerPreferences.saved_supplier_ids.length} saved
+                </span>
+              </span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => onNavigate('create')}
+              className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <Camera className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-bold text-slate-900">
+                  Add to Business
+                </span>
+                <span className="block truncate text-[11px] text-slate-500">
+                  Photo &amp; product
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('create')}
+              className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <Tag className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-bold text-slate-900">
+                  Create Offer
+                </span>
+                <span className="block truncate text-[11px] text-slate-500">
+                  Deals &amp; updates
+                </span>
+              </span>
+            </button>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onNavigate('discover')}
+          className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <Compass className="h-5 w-5" />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-xs font-bold text-slate-900">
+              Explore Directory
+            </span>
+            <span className="block truncate text-[11px] text-slate-500">
+              Suppliers &amp; brands
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('messages')}
+          className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <MessageSquare className="h-5 w-5" />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-xs font-bold text-slate-900">
+              Enquiries
+            </span>
+            <span className="block truncate text-[11px] text-slate-500 tabular-nums">
+              {unreadMessagesCount} unread
+            </span>
+          </span>
+        </button>
+      </section>
+
+      {/* Main Split Grid: Instagram-Style Business Product Feed + Role Workspace Rail */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        {/* Primary Instagram-Style Scrollable Business Product Feed */}
+        <div className="lg:col-span-8">
+          <HomeProductFeed onNavigate={onNavigate} />
+        </div>
+
+        {/* Right Role-Specific Summary & Inbox Rail */}
+        <div className="space-y-6 lg:col-span-4">
+          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          {activeRole === 'retailer' ? (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Sourcing Requests
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Supplier connections and unlocked wholesale details.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('connections')}
+                  className="shrink-0 text-xs font-semibold text-emerald-800 hover:underline"
+                >
+                  View all
+                </button>
               </div>
 
-              <div className="rounded-xl bg-emerald-50 p-4">
-                <p className="text-xs font-medium text-emerald-800">
-                  Connected
-                </p>
-                <p className="mt-1 text-2xl font-bold text-emerald-950 tabular-nums">
-                  {retailerAcceptedRequests.length}
-                </p>
-                <p className="mt-1 text-[11px] text-emerald-800">
-                  Accepted requests
-                </p>
+              <div className="grid grid-cols-2 gap-3 tabular-nums">
+                <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-3.5">
+                  <p className="text-[11px] font-medium text-amber-800">
+                    Awaiting response
+                  </p>
+                  <p className="mt-1 text-xl font-bold text-amber-950">
+                    {retailerPending.length}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3.5">
+                  <p className="text-[11px] font-medium text-emerald-800">
+                    Accepted
+                  </p>
+                  <p className="mt-1 text-xl font-bold text-emerald-950">
+                    {retailerAccepted.length}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div className="divide-y divide-slate-100">
-              {retailerRecentRequests.length > 0 ? (
-                retailerRecentRequests.map((request) => (
-                  <div
-                    key={request.id}
-                    className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900">
-                        {request.supplier_name}
-                      </p>
-                      <p className="mt-1 truncate text-xs text-slate-500">
-                        {request.product_name || 'Supplier connection request'}
-                      </p>
-                      <p className="mt-1 text-[11px] text-slate-400">
-                        Updated{' '}
-                        {new Date(request.updated_at).toLocaleDateString()}
-                      </p>
-                    </div>
-
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${
-                        request.status === 'accepted'
-                          ? 'bg-emerald-50 text-emerald-800'
-                          : request.status === 'declined'
-                            ? 'bg-rose-50 text-rose-700'
-                            : 'bg-amber-50 text-amber-800'
-                      }`}
+              {recentRetailerRequests.length > 0 ? (
+                <div className="divide-y divide-slate-100">
+                  {recentRetailerRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
                     >
-                      {request.status}
-                    </span>
-                  </div>
-                ))
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">
+                          {req.supplier_name}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {req.product_name || 'Supplier connection'} ·{' '}
+                          <span className="tabular-nums">
+                            {new Date(req.updated_at).toLocaleDateString()}
+                          </span>
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 text-xs font-semibold capitalize ${
+                          req.status === 'accepted'
+                            ? 'text-emerald-800'
+                            : req.status === 'declined'
+                              ? 'text-rose-700'
+                              : 'text-amber-800'
+                        }`}
+                      >
+                        {req.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               ) : (
-                <div className="rounded-xl border border-dashed border-slate-200 px-4 py-7 text-center">
+                <div className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center">
                   <Package className="mx-auto h-6 w-6 text-slate-400" />
                   <p className="mt-2 text-sm font-semibold text-slate-700">
                     No sourcing requests yet
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Explore wholesale products and connect with suppliers to
-                    start building your sourcing network.
+                    Explore wholesale products and connect with suppliers.
                   </p>
                   <button
                     type="button"
@@ -679,398 +695,346 @@ export function RoleDashboard({ onNavigate }: RoleDashboardProps) {
                   </button>
                 </div>
               )}
-            </div>
-          </section>
-
-          {/* Important Updates */}
-          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Bell className="h-4 w-4 text-emerald-700" />
+            </>
+          ) : activeRole === 'wholesaler' ? (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div>
                   <h2 className="text-base font-semibold text-slate-900">
-                    Important Updates
+                    Incoming Retailer Requests
                   </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Approve requests to share private wholesale terms.
+                  </p>
                 </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Notifications that may need your attention.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('connections')}
+                  className="shrink-0 text-xs font-semibold text-emerald-800 hover:underline"
+                >
+                  Manage requests
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onNavigate('notifications')}
-                className="shrink-0 text-xs font-semibold text-emerald-800 hover:underline"
-              >
-                View all
-              </button>
-            </div>
-
-            {retailerImportantUpdates.length > 0 ? (
-              <div className="divide-y divide-slate-100">
-                {retailerImportantUpdates.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      markNotificationRead(item.id);
-                      onNavigate(item.target_section);
-                    }}
-                    className="w-full rounded-lg py-3 text-left first:pt-1 hover:bg-slate-50"
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
+              {recentWholesalerRequests.length > 0 ? (
+                <div className="divide-y divide-slate-100">
+                  {recentWholesalerRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                    >
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-900">
-                          {item.title}
+                        <p className="truncate text-sm font-semibold text-slate-900">
+                          {req.retailer_business_name}
                         </p>
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
-                          {item.body}
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {req.product_name || 'General wholesale inquiry'} ·{' '}
+                          {req.retailer_location || 'India'}
                         </p>
                       </div>
+                      <span
+                        className={`shrink-0 text-xs font-semibold capitalize ${
+                          req.status === 'accepted'
+                            ? 'text-emerald-800'
+                            : req.status === 'declined'
+                              ? 'text-rose-700'
+                              : 'text-amber-800'
+                        }`}
+                      >
+                        {req.status}
+                      </span>
                     </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center">
+                  <Handshake className="mx-auto h-6 w-6 text-slate-400" />
+                  <p className="mt-2 text-sm font-semibold text-slate-700">
+                    No retailer requests yet
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Publish wholesale products to receive direct retailer inquiries.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('products')}
+                    className="mt-3 text-xs font-semibold text-emerald-800 hover:underline"
+                  >
+                    Open catalog
                   </button>
+                </div>
+              )}
+            </>
+          ) : activeRole === 'seller' || activeRole === 'manufacturer' ? (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    {activeRole === 'manufacturer'
+                      ? 'OEM Production Catalog'
+                      : 'Storefront Product Catalog'}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Recent listings and availability across your active business.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('products')}
+                  className="shrink-0 text-xs font-semibold text-emerald-800 hover:underline"
+                >
+                  Manage all
+                </button>
+              </div>
+
+              {activeSellerOrMfgProducts.length > 0 ? (
+                <div className="divide-y divide-slate-100">
+                  {activeSellerOrMfgProducts.slice(0, 4).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">
+                          {item.name}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {item.category} ·{' '}
+                          {item.availability_status ?? item.lead_time} · MOQ{' '}
+                          <span className="tabular-nums">{item.moq}</span>
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-sm font-bold text-slate-900 tabular-nums">
+                        {formatWholesaleInr(item.selling_price ?? item.price)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center">
+                  <Package className="mx-auto h-6 w-6 text-slate-400" />
+                  <p className="mt-2 text-sm font-semibold text-slate-700">
+                    No catalog products yet
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('create')}
+                    className="mt-2 text-xs font-semibold text-emerald-800 hover:underline"
+                  >
+                    Add your first product
+                  </button>
+                </div>
+              )}
+            </>
+          ) : activeRole === 'creator' ? (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Open Collaboration Briefs
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Brand storytelling campaigns ready for creator pitches.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('discover')}
+                  className="shrink-0 text-xs font-semibold text-emerald-800 hover:underline"
+                >
+                  Explore Briefs
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {collaborationOpportunities.slice(0, 3).map((opp) => (
+                  <div
+                    key={opp.id}
+                    className="py-3 first:pt-1 last:pb-1 space-y-1"
+                  >
+                    <p className="text-[11px] font-medium text-emerald-800">
+                      {opp.brand_name} · {opp.location}
+                    </p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {opp.title}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {opp.deliverables} ·{' '}
+                      <span className="font-semibold text-slate-700">
+                        {opp.compensation}
+                      </span>
+                    </p>
+                  </div>
                 ))}
               </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-slate-200 px-4 py-7 text-center">
-                <Bell className="mx-auto h-6 w-6 text-slate-400" />
-                <p className="mt-2 text-sm font-semibold text-slate-700">
-                  You're all caught up
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  New business notifications will appear here.
-                </p>
+            </>
+          ) : (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Featured Shops &amp; New Listings
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Verified businesses matching {customerPreferences.preferred_city}.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('discover')}
+                  className="shrink-0 text-xs font-semibold text-emerald-800 hover:underline"
+                >
+                  Explore all
+                </button>
               </div>
-            )}
-
-            <div className="rounded-xl bg-slate-50 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-slate-600">
-                  Unread notifications
-                </span>
-                <span className="text-sm font-bold text-slate-900 tabular-nums">
-                  {unreadNotificationsCount}
-                </span>
+              <div className="divide-y divide-slate-100">
+                {discoverSuppliers.slice(0, 4).map((sup) => (
+                  <div
+                    key={sup.id}
+                    className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {sup.business_name}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {sup.category} · {sup.location}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('discover')}
+                      className="shrink-0 text-xs font-semibold text-emerald-800 hover:underline"
+                    >
+                      View
+                    </button>
+                  </div>
+                ))}
               </div>
-            </div>
-          </section>
-        </div>
+            </>
+          )}
+        </section>
 
-        {/* Partner Updates */}
+        {/* Notifications & Enquiries Inbox Card */}
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <Handshake className="h-4 w-4 text-emerald-700" />
+                <Bell className="h-4 w-4 text-emerald-700" />
                 <h2 className="text-base font-semibold text-slate-900">
-                  Partner Updates
+                  Notifications &amp; Inbox
                 </h2>
               </div>
-              <p className="mt-1 text-xs text-slate-500">
-                Recent posts from businesses in your partner network.
+              <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                {unreadNotificationsCount} unread alerts · {unreadMessagesCount}{' '}
+                unread enquiries
               </p>
             </div>
 
             <button
               type="button"
-              onClick={() => onNavigate('growth')}
+              onClick={() => onNavigate('notifications')}
               className="shrink-0 text-xs font-semibold text-emerald-800 hover:underline"
             >
-              Open Feed
+              View all
             </button>
           </div>
 
-          {retailerPartnerUpdates.length > 0 ? (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              {retailerPartnerUpdates.map((post) => (
+          {unreadAlerts.length > 0 ? (
+            <div className="divide-y divide-slate-100">
+              {unreadAlerts.map((item) => (
                 <button
-                  key={post.id}
+                  key={item.id}
                   type="button"
-                  onClick={() => onNavigate('growth')}
-                  className="rounded-xl border border-slate-200 p-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/30"
+                  onClick={() => {
+                    markNotificationRead(item.id);
+                    onNavigate(item.target_section);
+                  }}
+                  className="w-full py-3 text-left first:pt-1 last:pb-1 hover:bg-slate-50 rounded-lg px-2 -mx-2 transition-colors"
                 >
-                  <p className="text-[11px] font-medium text-emerald-800">
-                    {post.business_name}
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+                    {item.category}
                   </p>
-                  <p className="mt-2 line-clamp-2 text-sm font-semibold text-slate-900">
-                    {post.title}
+                  <p className="mt-0.5 text-xs font-semibold text-slate-900">
+                    {item.title}
                   </p>
-                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
-                    {post.body}
-                  </p>
-                  <p className="mt-3 text-[11px] text-slate-400">
-                    {post.reviews.length} reviews
+                  <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">
+                    {item.body}
                   </p>
                 </button>
               ))}
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center">
-              <Handshake className="mx-auto h-6 w-6 text-slate-400" />
+              <Bell className="mx-auto h-6 w-6 text-slate-400" />
               <p className="mt-2 text-sm font-semibold text-slate-700">
-                Your partner updates will appear here
+                All caught up
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Connect with businesses and add them as partners to keep up
-                with their updates.
+                New enquiries, partner updates, and replies appear here.
               </p>
-              <button
-                type="button"
-                onClick={() => onNavigate('discover')}
-                className="mt-3 text-xs font-semibold text-emerald-800 hover:underline"
-              >
-                Discover businesses
-              </button>
             </div>
           )}
-        </section>
 
-        {/* Combined Home Quick Actions */}
-        <HomeQuickActions
-          activeRole={activeRole}
-          onNavigate={onNavigate}
-        />
-      </div>
-    );
-  }
-
-  // Dashboards for all other roles
-  return (
-    <div className="space-y-6">
-      {/* Role Header Banner */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="max-w-2xl space-y-1.5">
-            <p className="text-xs font-medium text-emerald-700">
-              {roleLabel} Workspace Overview
-              {activeBusiness
-                ? ` · Active business: ${activeBusiness.business_name}`
-                : ''}
-            </p>
-
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Welcome back, {displayName}
-            </h1>
-
-            <p className="text-sm leading-relaxed text-slate-600">
-              {guidance.summary}
-            </p>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => onNavigate(guidance.primaryAction.section)}
-              className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-            >
-              <span>{guidance.primaryAction.label}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate(guidance.secondaryAction.section)}
-              className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-            >
-              <span>{guidance.secondaryAction.label}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Role KPI Row */}
-        <div className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-200 pt-6 sm:grid-cols-2 lg:grid-cols-4">
-          {cards.map((card) => (
-            <button
-              key={card.label}
-              type="button"
-              onClick={() => onNavigate(card.target)}
-              className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-left transition-colors hover:border-emerald-700 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-            >
-              <p className="text-xs font-medium text-slate-500">
-                {card.label}
-              </p>
-              <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                {card.value}
-              </p>
-              <p className="mt-1 truncate text-xs text-slate-600">
-                {card.note}
-              </p>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Recent Feed and Active Context */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Recent Feed Highlights */}
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Recent Feed Activity
-              </h2>
-              <p className="text-xs text-slate-500">
-                Promotions, offers, and collaboration updates from Growvia
-                businesses.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('growth')}
-              className="shrink-0 whitespace-nowrap text-xs font-semibold text-emerald-800 hover:underline"
-            >
-              Open Feed
-            </button>
-          </div>
-
-          <div className="divide-y divide-slate-200">
-            {latestPosts.map((post) => (
-              <div
-                key={post.id}
-                className="space-y-1 py-3.5 first:pt-0 last:pb-0"
-              >
-                <p className="text-xs text-slate-500">
-                  {post.business_name} · {GROWVIA_ROLE_LABELS[post.author_role]} ·{' '}
-                  {post.partners_count} Partners · {post.reviews.length} Reviews
-                </p>
-                <p className="text-sm font-semibold text-slate-900">
-                  {post.title}
-                </p>
-                <p className="line-clamp-2 text-xs text-slate-600">
-                  {post.body}
-                </p>
-              </div>
-            ))}
-
-            {latestPosts.length === 0 && (
-              <p className="py-5 text-center text-xs text-slate-500">
-                No feed updates yet.
-              </p>
-            )}
-          </div>
-        </section>
-
-        {/* Active Context & Navigation Shortcuts */}
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-5">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Your Active Context
-            </h2>
-            <p className="text-xs text-slate-500">
-              Account, role, and business context synced with Growvia.
-            </p>
-          </div>
-
-          <dl className="space-y-3 border-y border-slate-200 py-4 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-slate-500">Active Role</dt>
-              <dd className="font-semibold text-slate-900">{roleLabel}</dd>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-slate-500">Assigned Roles</dt>
-              <dd className="text-right font-medium text-slate-800">
-                {assignedRoles.map((r) => GROWVIA_ROLE_LABELS[r.role]).join(' · ') ||
-                  '—'}
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-slate-500">Active Business</dt>
-              <dd className="max-w-[200px] truncate font-semibold text-slate-900">
-                {activeBusiness?.business_name ?? 'Personal / Role Mode'}
-              </dd>
-            </div>
-          </dl>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => onNavigate('discover')}
-              className="flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
-            >
-              <Compass className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-              <span>Discover</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('connections')}
-              className="flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
-            >
-              <Handshake className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-              <span>Connections</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('growth')}
-              className="flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
-            >
-              <TrendingUp className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-              <span>Feed</span>
-            </button>
-
+          <div className="grid grid-cols-2 gap-2 pt-1">
             <button
               type="button"
               onClick={() => onNavigate('messages')}
-              className="flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
+              className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
             >
-              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-              <span>Messages</span>
+              <MessageSquare className="h-3.5 w-3.5 text-emerald-700" />
+              <span>Enquiries</span>
             </button>
-
             <button
               type="button"
               onClick={() => onNavigate('workspace')}
-              className="flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
+              className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
             >
-              {activeRole === 'creator' ? (
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-              ) : (
-                <Building2 className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-              )}
-              <span>Workspace</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate(
-                  activeRole === 'wholesaler' ||
-                    activeRole === 'seller' ||
-                    activeRole === 'manufacturer'
-                    ? 'products'
-                    : 'account'
-                )
-              }
-              className="flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100"
-            >
-              {activeRole === 'wholesaler' ||
-              activeRole === 'seller' ||
-              activeRole === 'manufacturer' ? (
-                <>
-                  <Package className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                  <span>Products</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                  <span>Account Hub</span>
-                </>
-              )}
+              <Building2 className="h-3.5 w-3.5 text-emerald-700" />
+              <span>Business</span>
             </button>
           </div>
         </section>
-      </div>
 
-      {/* Combined Home Quick Actions */}
-      <HomeQuickActions
-        activeRole={activeRole}
-        onNavigate={onNavigate}
-      />
+        {/* Compact Quick Shortcuts */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <p className="text-xs font-semibold text-slate-700 mb-3">
+            Quick shortcuts
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ...(activeRole !== 'customer'
+                  ? [{ label: 'Add to Business', icon: Plus, section: 'create' as AppSection }]
+                  : []),
+                { label: 'Explore Marketplace', icon: Compass, section: 'discover' as AppSection },
+                { label: 'Partners', icon: Handshake, section: 'connections' as AppSection },
+                ...(activeRole === 'wholesaler' ||
+                activeRole === 'seller' ||
+                activeRole === 'manufacturer'
+                  ? [{ label: 'Products', icon: Package, section: 'products' as AppSection }]
+                  : []),
+                ...(activeRole === 'creator'
+                  ? [{ label: 'Creator Kit', icon: Sparkles, section: 'workspace' as AppSection }]
+                  : []),
+              ] as Array<{ label: string; icon: typeof Plus; section: AppSection }>
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => onNavigate(item.section)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-900 whitespace-nowrap"
+                >
+                  <Icon className="h-3.5 w-3.5 text-emerald-700" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+        </div>
+      </div>
     </div>
   );
 }

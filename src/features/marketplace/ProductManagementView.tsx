@@ -69,7 +69,7 @@ export function ProductManagementView({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs font-medium text-emerald-700">
-              {roleLabel} Catalog Management · Stored in localStorage
+              {roleLabel} Catalog Management · Synced with Supabase
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
               {activeRole === 'wholesaler'

@@ -1,14 +1,19 @@
 import { type FormEvent, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Camera,
   Check,
   CheckCircle2,
   Handshake,
+  Image as ImageIcon,
   MessageSquare,
   Plus,
+  Search,
   Send,
+  Share2,
   Sparkles,
   Star,
+  Tag,
   UserCheck,
   UserPlus,
   X,
@@ -39,7 +44,7 @@ type GrowthTab =
 const POST_TYPE_LABELS: Record<FeedPostType, string> = {
   update: 'Business Update',
   promotion: 'Product Promotion',
-  offer: 'Offer & Announcement',
+  offer: 'Offer & Deal',
   collaboration: 'Collaboration Brief',
 };
 
@@ -50,6 +55,13 @@ function formatPostDate(iso: string): string {
     month: 'short',
     day: 'numeric',
   });
+}
+
+function getInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'GV';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0] ?? ''}${words[1][0] ?? ''}`.toUpperCase();
 }
 
 export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
@@ -79,14 +91,20 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
     activeRole === 'retailer';
 
   const [tab, setTab] = useState<GrowthTab>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [composerOpen, setComposerOpen] = useState(false);
   const [postType, setPostType] = useState<FeedPostType>('promotion');
   const [postTitle, setPostTitle] = useState('');
   const [postBody, setPostBody] = useState('');
   const [postBadge, setPostBadge] = useState('');
   const [postProduct, setPostProduct] = useState('');
+  const [postPhotoDataUrl, setPostPhotoDataUrl] = useState<string | null>(null);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [composerSuccess, setComposerSuccess] = useState<string | null>(null);
+
+  // Story-like Active Offer spotlight modal
+  const [spotlightPost, setSpotlightPost] = useState<FeedPost | null>(null);
+  const [copiedPostId, setCopiedPostId] = useState<string | null>(null);
 
   // Review state per post
   const [openReviewPostId, setOpenReviewPostId] = useState<string | null>(null);
@@ -110,22 +128,64 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
   const [pitchError, setPitchError] = useState<string | null>(null);
   const [pitchSuccess, setPitchSuccess] = useState<string | null>(null);
 
+  const offerHighlights = useMemo(
+    () =>
+      feedPosts.filter(
+        (p) => p.post_type === 'offer' || p.post_type === 'promotion' || Boolean(p.offer_badge)
+      ),
+    [feedPosts]
+  );
+
   const filteredPosts = useMemo<FeedPost[]>(() => {
-    if (tab === 'all') return feedPosts;
-    if (tab === 'promotion') {
-      return feedPosts.filter((p) => p.post_type === 'promotion');
-    }
-    if (tab === 'offer') {
-      return feedPosts.filter((p) => p.post_type === 'offer');
-    }
-    if (tab === 'partners') {
-      return feedPosts.filter((p) => {
+    const q = searchQuery.trim().toLowerCase();
+    return feedPosts.filter((p) => {
+      if (tab === 'promotion' && p.post_type !== 'promotion') return false;
+      if (tab === 'offer' && p.post_type !== 'offer') return false;
+      if (tab === 'partners') {
         const key = p.business_id ?? p.id;
-        return partneredBusinessIds.includes(key);
-      });
+        if (!partneredBusinessIds.includes(key)) return false;
+      }
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.body.toLowerCase().includes(q) ||
+        p.business_name.toLowerCase().includes(q) ||
+        (p.linked_product_name ?? '').toLowerCase().includes(q) ||
+        (p.offer_badge ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [feedPosts, partneredBusinessIds, searchQuery, tab]);
+
+  async function handleSharePost(post: FeedPost) {
+    const shareText = `${post.business_name}: ${post.title}`;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(
+          `${shareText} — ${window.location.origin}`
+        );
+      }
+    } catch {
+      // Clipboard may be restricted in iframe previews; still provide inline confirmation
     }
-    return feedPosts.filter((p) => p.post_type === 'collaboration');
-  }, [feedPosts, partneredBusinessIds, tab]);
+    setCopiedPostId(post.id);
+    window.setTimeout(() => {
+      setCopiedPostId((curr) => (curr === post.id ? null : curr));
+    }, 2000);
+  }
+
+  function handleFeedPhotoPick(file: File | null) {
+    if (!file) {
+      setPostPhotoDataUrl(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPostPhotoDataUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
 
   function handleCreatePost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -138,6 +198,7 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
       body: postBody,
       offer_badge: postBadge,
       linked_product_name: postProduct,
+      image_url: postPhotoDataUrl,
       business_id: activeBusiness?.id ?? null,
       business_name:
         activeBusiness?.business_name ??
@@ -155,8 +216,9 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
     setPostBody('');
     setPostBadge('');
     setPostProduct('');
+    setPostPhotoDataUrl(null);
     setComposerOpen(false);
-    setComposerSuccess('Published to the Business Growth feed.');
+    setComposerSuccess('Published to the Growvia Feed.');
   }
 
   function handleAddReview(postId: string, event: FormEvent<HTMLFormElement>) {
@@ -224,78 +286,144 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-5">
+      {/* Top Feed Header + Active Offers Highlight Strip */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 space-y-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="max-w-2xl">
-            <p className="text-xs font-medium text-emerald-700">
-              Business Growth &amp; Collaboration Network · Demo State
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+              Affordable Promotion &amp; Business Feed
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-              Product Promotions, Offers &amp; Creator Collaborations
+            <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              Product Posts, Offers &amp; Partner Updates
             </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-              Follow commercial updates from Growvia Partners, publish trade
-              offers, collect partner Reviews, and match creators with brand
-              campaigns.
+            <p className="mt-1 text-sm text-slate-600">
+              Promote products, announce deals without expensive ads, collect
+              customer reviews, and collaborate with creators from your phone.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {canPublishBusinessPosts && (
-              <button
-                type="button"
-                onClick={() => {
-                  setComposerError(null);
-                  setComposerOpen((prev) => !prev);
-                }}
-                className="flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>{composerOpen ? 'Close composer' : 'Create post'}</span>
-              </button>
-            )}
-          </div>
+          {canPublishBusinessPosts && (
+            <button
+              type="button"
+              onClick={() => {
+                setComposerError(null);
+                setComposerOpen((prev) => !prev);
+              }}
+              className="inline-flex min-h-[44px] sm:min-h-[40px] items-center justify-center gap-1.5 self-start rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{composerOpen ? 'Close composer' : 'Create Offer'}</span>
+            </button>
+          )}
         </div>
 
-        {/* Navigation Tabs */}
-        <div
-          role="tablist"
-          aria-label="Business Growth sections"
-          className="flex flex-wrap gap-2 border-t border-slate-200 pt-5"
-        >
-          {(
-            [
-              { id: 'all', label: `All Feed (${feedPosts.length})` },
-              { id: 'promotion', label: 'Promotions' },
-              { id: 'offer', label: 'Offers & Announcements' },
-              {
-                id: 'collaborations',
-                label: `Collaborations (${collaborationOpportunities.length})`,
-              },
-              {
-                id: 'partners',
-                label: `My Partners (${partneredBusinessIds.length})`,
-              },
-            ] as const
-          ).map((item) => {
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(item.id)}
-                className={`min-h-[38px] rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
-                  active
-                    ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+        {/* Active Offers & Promotions Horizontal Strip */}
+        {offerHighlights.length > 0 && (
+          <div className="space-y-2.5 border-t border-slate-200 pt-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                <Tag className="h-3.5 w-3.5 text-emerald-700" />
+                <span>Active Offers &amp; Promotions</span>
+              </div>
+              <span className="text-[11px] text-slate-500 tabular-nums">
+                {offerHighlights.length} live highlights
+              </span>
+            </div>
+
+            <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+              {offerHighlights.map((offer) => (
+                <button
+                  key={`highlight-${offer.id}`}
+                  type="button"
+                  onClick={() => setSpotlightPost(offer)}
+                  className="group flex w-60 shrink-0 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-left transition-colors hover:border-emerald-400 hover:bg-emerald-50/40"
+                >
+                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border-2 border-emerald-600/80 bg-white flex items-center justify-center">
+                    {offer.image_url ? (
+                      <img
+                        src={offer.image_url}
+                        alt={offer.business_name}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-xs font-bold text-emerald-900">
+                        {getInitials(offer.business_name)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-semibold text-emerald-800">
+                      {offer.business_name}
+                    </p>
+                    <p className="truncate text-xs font-semibold text-slate-900">
+                      {offer.offer_badge || offer.title}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500">
+                      {offer.location}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Filter Chips + Search */}
+        <div className="flex flex-col gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            role="tablist"
+            aria-label="Business Feed filters"
+            className="no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+          >
+            {(
+              [
+                { id: 'all', label: `All (${feedPosts.length})` },
+                { id: 'promotion', label: 'Promotions' },
+                { id: 'offer', label: 'Offers' },
+                {
+                  id: 'collaborations',
+                  label: `Collaborations (${collaborationOpportunities.length})`,
+                },
+                {
+                  id: 'partners',
+                  label: `My Partners (${partneredBusinessIds.length})`,
+                },
+              ] as const
+            ).map((item) => {
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(item.id)}
+                  className={`min-h-[40px] shrink-0 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
+                    active
+                      ? 'border-emerald-700 bg-emerald-700 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {tab !== 'collaborations' && (
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter feed posts..."
+                aria-label="Filter feed posts"
+                className="h-11 sm:h-9 w-full rounded-xl sm:rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:bg-white focus:outline-none"
+              />
+            </div>
+          )}
         </div>
 
         {composerSuccess && (
@@ -318,7 +446,7 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
           </div>
         )}
 
-        {/* Create Post Composer */}
+        {/* Inline Post Composer */}
         {composerOpen && (
           <form
             onSubmit={handleCreatePost}
@@ -327,7 +455,7 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
           >
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">
-                Publish to Business Growth
+                Share Business Update
               </h2>
               <span className="text-xs text-slate-500">
                 Posting as{' '}
@@ -358,10 +486,10 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                   id="growth-post-type"
                   value={postType}
                   onChange={(e) => setPostType(e.target.value as FeedPostType)}
-                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900"
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900"
                 >
                   <option value="promotion">Product Promotion</option>
-                  <option value="offer">Offer &amp; Announcement</option>
+                  <option value="offer">Offer &amp; Deal</option>
                   <option value="update">Business Update</option>
                   <option value="collaboration">Collaboration Opportunity</option>
                 </select>
@@ -372,7 +500,7 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                   htmlFor="growth-post-badge"
                   className="block text-xs font-medium text-slate-700 mb-1.5"
                 >
-                  Offer or highlight summary (optional)
+                  Offer or discount note (optional)
                 </label>
                 <input
                   id="growth-post-badge"
@@ -380,7 +508,7 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                   value={postBadge}
                   onChange={(e) => setPostBadge(e.target.value)}
                   placeholder="e.g., 10% early-order rebate · Min 50 units"
-                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
                 />
               </div>
 
@@ -396,8 +524,8 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                   type="text"
                   value={postTitle}
                   onChange={(e) => setPostTitle(e.target.value)}
-                  placeholder="Announce a new product launch, trade slab, or creator campaign..."
-                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
+                  placeholder="Announce a new product launch, trade slab, or offer..."
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
                 />
               </div>
 
@@ -414,7 +542,7 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                   value={postProduct}
                   onChange={(e) => setPostProduct(e.target.value)}
                   placeholder="e.g., Organic Salem Turmeric Powder"
-                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
                 />
               </div>
 
@@ -430,24 +558,76 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                   rows={3}
                   value={postBody}
                   onChange={(e) => setPostBody(e.target.value)}
-                  placeholder="Share availability timelines, campaign notes, or partner perks..."
+                  placeholder="Share availability timelines, offer validity, or partner perks..."
                   className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900"
                 />
+              </div>
+
+              <div className="sm:col-span-2 space-y-2.5">
+                <p className="text-xs font-medium text-slate-700">
+                  Attach product photo (optional)
+                </p>
+                <div className="grid grid-cols-2 gap-2.5 max-w-md">
+                  <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-700 bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800">
+                    <Camera className="h-4 w-4" />
+                    <span>Take Photo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={(e) => {
+                        handleFeedPhotoPick(e.target.files?.[0] ?? null);
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                    <ImageIcon className="h-4 w-4 text-emerald-700" />
+                    <span>Gallery</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      onChange={(e) => {
+                        handleFeedPhotoPick(e.target.files?.[0] ?? null);
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+                {postPhotoDataUrl && (
+                  <div className="relative overflow-hidden rounded-xl border border-emerald-200 bg-white max-w-md">
+                    <img
+                      src={postPhotoDataUrl}
+                      alt="Attached post preview"
+                      className="aspect-[16/9] max-h-40 w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPostPhotoDataUrl(null)}
+                      aria-label="Remove attached photo"
+                      className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900/75 text-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="flex items-center gap-3">
               <button
                 type="submit"
-                className="flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+                className="flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
               >
                 <Send className="h-3.5 w-3.5" />
-                <span>Publish post</span>
+                <span>Share Business Update</span>
               </button>
               <button
                 type="button"
                 onClick={() => setComposerOpen(false)}
-                className="flex min-h-[40px] items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="flex min-h-[44px] sm:min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
@@ -459,14 +639,14 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
       {/* Collaborations Tab */}
       {tab === 'collaborations' ? (
         <div className="space-y-6">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 space-y-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-bold tracking-tight text-slate-900">
-                  Open Collaboration Opportunities
+                  Open Collaboration Briefs
                 </h2>
                 <p className="mt-1 text-xs text-slate-600">
-                  Brands post product storytelling briefs and creators send
+                  Brands post product storytelling briefs and creators submit
                   deliverable pitches.
                 </p>
               </div>
@@ -657,7 +837,6 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
             </div>
           </section>
 
-          {/* Pitch Drawer / Inline Form */}
           {pitchTarget && (
             <form
               onSubmit={handleSendPitch}
@@ -725,8 +904,8 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
           )}
 
           {/* Collaboration Requests Tracker */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-4">
-            <h2 className="text-base font-semibold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 space-y-4">
+            <h2 className="text-base font-semibold text-slate-900 tabular-nums">
               Collaboration Requests ({collaborationRequests.length})
             </h2>
             <div className="space-y-3">
@@ -802,18 +981,19 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
         </div>
       ) : (
         /* Feed Posts List */
-        <div className="space-y-6">
+        <div className="space-y-5">
           {filteredPosts.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
               {tab === 'partners'
-                ? 'You have not added any Partners in this view yet. Click "Add Partner" on any business post to follow their updates.'
-                : 'No updates match this filter yet.'}
+                ? 'No partner updates here yet. Click "Add Partner" on any business post to follow their updates.'
+                : 'No feed updates match your current filter.'}
             </div>
           ) : (
             filteredPosts.map((post) => {
               const partnerKey = post.business_id ?? post.id;
               const isPartnered = partneredBusinessIds.includes(partnerKey);
               const isReviewOpen = openReviewPostId === post.id;
+              const isCopied = copiedPostId === post.id;
 
               return (
                 <article
@@ -822,17 +1002,18 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                 >
                   <div className="grid grid-cols-1 lg:grid-cols-12">
                     {post.image_url && (
-                      <div className="lg:col-span-4 bg-slate-100">
+                      <div className="lg:col-span-4 bg-slate-100 aspect-[4/3] lg:aspect-auto">
                         <img
                           src={post.image_url}
                           alt={post.title}
-                          className="h-56 w-full object-cover lg:h-full"
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
                         />
                       </div>
                     )}
 
                     <div
-                      className={`p-6 space-y-4 ${
+                      className={`p-5 sm:p-6 space-y-4 ${
                         post.image_url ? 'lg:col-span-8' : 'lg:col-span-12'
                       }`}
                     >
@@ -857,7 +1038,7 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                             togglePartner(partnerKey, post.business_name)
                           }
                           aria-pressed={isPartnered}
-                          className={`inline-flex min-h-[38px] items-center gap-1.5 self-start rounded-lg border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 tabular-nums transition-colors ${
+                          className={`inline-flex min-h-[36px] items-center gap-1.5 self-start rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 tabular-nums transition-colors ${
                             isPartnered
                               ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
                               : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
@@ -870,7 +1051,7 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                           )}
                           <span>
                             {isPartnered ? 'Partnered' : 'Add Partner'} ·{' '}
-                            {post.partners_count} Partners
+                            {post.partners_count}
                           </span>
                         </button>
                       </div>
@@ -892,7 +1073,7 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
@@ -900,12 +1081,10 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                               setOpenReviewPostId(isReviewOpen ? null : post.id);
                               setReviewError(null);
                             }}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 tabular-nums whitespace-nowrap"
+                            className="inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 tabular-nums whitespace-nowrap"
                           >
                             <Star className="h-3.5 w-3.5 text-amber-600" />
-                            <span>
-                              Reviews ({post.reviews.length})
-                            </span>
+                            <span>Reviews ({post.reviews.length})</span>
                           </button>
 
                           <button
@@ -921,19 +1100,32 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
                               });
                               onNavigate('messages');
                             }}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+                            className="inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
                           >
                             <MessageSquare className="h-3.5 w-3.5" />
-                            <span>Message business</span>
+                            <span>Send Enquiry</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleSharePost(post)}
+                            className="inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                          >
+                            {isCopied ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-700" />
+                            ) : (
+                              <Share2 className="h-3.5 w-3.5" />
+                            )}
+                            <span>{isCopied ? 'Copied' : 'Share'}</span>
                           </button>
                         </div>
 
                         <button
                           type="button"
                           onClick={() => onNavigate('discover')}
-                          className="text-xs font-semibold text-emerald-800 hover:underline whitespace-nowrap"
+                          className="min-h-[40px] sm:min-h-0 text-xs font-semibold text-emerald-800 hover:underline whitespace-nowrap"
                         >
-                          Explore in Discover
+                          Explore catalog
                         </button>
                       </div>
 
@@ -1031,6 +1223,112 @@ export function BusinessGrowthView({ onNavigate }: BusinessGrowthViewProps) {
               );
             })
           )}
+        </div>
+      )}
+
+      {/* Offer / Promotion Spotlight Modal */}
+      {spotlightPost && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={spotlightPost.title}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => setSpotlightPost(null)}
+        >
+          <div
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {spotlightPost.image_url && (
+              <div className="aspect-[16/9] w-full bg-slate-100">
+                <img
+                  src={spotlightPost.image_url}
+                  alt={spotlightPost.title}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            )}
+            <div className="p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-emerald-800">
+                    {spotlightPost.business_name} · {spotlightPost.location}
+                  </p>
+                  <h2 className="mt-1 text-lg font-bold text-slate-900">
+                    {spotlightPost.title}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSpotlightPost(null)}
+                  aria-label="Close offer highlight"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {spotlightPost.offer_badge && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-950">
+                  {spotlightPost.offer_badge}
+                </div>
+              )}
+
+              <p className="text-sm leading-relaxed text-slate-700">
+                {spotlightPost.body}
+              </p>
+
+              {spotlightPost.linked_product_name && (
+                <p className="text-xs text-slate-600">
+                  Featured product:{' '}
+                  <span className="font-semibold text-slate-900">
+                    {spotlightPost.linked_product_name}
+                  </span>
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const key = spotlightPost.business_id ?? spotlightPost.id;
+                    startOrOpenConversation({
+                      counterparty_id: key,
+                      counterparty_name: spotlightPost.business_name,
+                      counterparty_role: spotlightPost.author_role,
+                      counterparty_location: spotlightPost.location,
+                      subject: `Offer inquiry: ${spotlightPost.title}`,
+                      sender_role: activeRole,
+                    });
+                    setSpotlightPost(null);
+                    onNavigate('messages');
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  <span>Message business</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const key = spotlightPost.business_id ?? spotlightPost.id;
+                    togglePartner(key, spotlightPost.business_name);
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>
+                    {partneredBusinessIds.includes(
+                      spotlightPost.business_id ?? spotlightPost.id
+                    )
+                      ? 'Partnered'
+                      : 'Add Partner'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -40,7 +40,7 @@ export function AuthForm({
   onBackToSite,
   embedded = false,
 }: AuthFormProps) {
-  const { envStatus, authConnectionError } = useAuth();
+  const { envStatus, authConnectionError, initializing } = useAuth();
   const [mode, setMode] = useState<AuthScreenMode>(initialMode);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -59,7 +59,7 @@ export function AuthForm({
     setSuccessMessage(null);
   }, [initialMode]);
 
-  const isAuthAvailable = envStatus.isValid;
+  const isAuthAvailable = !initializing && envStatus.isValid;
 
   function switchMode(nextMode: AuthScreenMode) {
     setMode(nextMode);
@@ -192,17 +192,17 @@ export function AuthForm({
 
         <div className="space-y-4">
           <p className="text-sm font-medium text-emerald-700">
-            Business Networking · Wholesale · Storefronts
+            Mobile-First Business Growth · Wholesale · Direct Trade
           </p>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl text-balance">
             {mode === 'forgot_password'
               ? 'Reset access to your Growvia account'
-              : 'Build your business presence and trade network on Growvia'}
+              : 'Run and grow your business from your phone with Growvia'}
           </h1>
           <p className="max-w-xl text-base leading-relaxed text-slate-600">
             {mode === 'forgot_password'
               ? 'Enter the email address associated with your Growvia account to receive a secure password recovery link.'
-              : 'Sign in with your Growvia account or register to establish your identity for business profiles, wholesale sourcing, and digital storefront operations.'}
+              : 'Sign in or register to manage your business profile, snap and publish product photos, connect with local wholesalers, and promote offers—plus an optional shareable catalog link.'}
           </p>
         </div>
 
@@ -218,11 +218,12 @@ export function AuthForm({
           </div>
           <div className="border-t border-slate-200 pt-5">
             <h2 className="text-sm font-semibold text-slate-900">
-              02. Wholesale &amp; Public Storefront Separation
+              02. Public Business Scope &amp; Wholesale Privacy
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-slate-600">
-              Public digital storefronts remain accessible to customers while
-              wholesale pricing, warehouses, and B2B buyer terms stay protected.
+              Your public Growvia business profile and optional shareable catalog
+              link stay open to buyers while wholesale pricing, warehouses, and
+              B2B buyer terms stay protected.
             </p>
           </div>
         </div>
@@ -295,8 +296,19 @@ export function AuthForm({
             </p>
           </div>
 
+          {/* Runtime Config Loading Notice */}
+          {initializing && (
+            <div
+              role="status"
+              className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700 flex items-center gap-3"
+            >
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-700 shrink-0" />
+              <span>Loading Growvia authentication configuration...</span>
+            </div>
+          )}
+
           {/* Missing Supabase Config Notice */}
-          {!isAuthAvailable && (
+          {!initializing && !envStatus.isValid && (
             <div
               role="alert"
               className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"

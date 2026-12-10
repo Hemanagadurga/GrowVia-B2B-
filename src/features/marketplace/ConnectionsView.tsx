@@ -7,6 +7,7 @@ import {
   Loader2,
   MessageSquare,
   Plus,
+  RefreshCw,
   Users,
   X,
 } from 'lucide-react';
@@ -50,6 +51,9 @@ export function ConnectionsView({
   const { profile, assignedRoles, switchActiveRole, switchingRole } = useAuth();
   const { activeBusiness, roleBusinessProfiles } = useBusinesses();
   const {
+    loading: marketplaceLoading,
+    errorMessage: marketplaceError,
+    refreshMarketplace,
     discoverSuppliers,
     retailerRequests,
     wholesalerRequests,
@@ -183,7 +187,7 @@ export function ConnectionsView({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs font-medium text-emerald-700">
-              Trade &amp; Partner Network · Stored in localStorage
+              Trade &amp; Partner Network · Synced with Supabase
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
               Connections &amp; Business Partners
@@ -198,6 +202,17 @@ export function ConnectionsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void refreshMarketplace()}
+              disabled={marketplaceLoading}
+              className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${marketplaceLoading ? 'animate-spin' : ''}`}
+              />
+              <span>Refresh</span>
+            </button>
             {hasRetailerRole && !isRetailer && (
               <button
                 type="button"
@@ -251,13 +266,13 @@ export function ConnectionsView({
           </button>
         </div>
 
-        {actionError && (
+        {(actionError || marketplaceError) && (
           <div
             role="alert"
             className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900 flex items-start gap-2.5"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
-            <p>{actionError}</p>
+            <p>{actionError ?? marketplaceError}</p>
           </div>
         )}
 

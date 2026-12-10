@@ -42,7 +42,7 @@ export function CreatorWorkspaceView({ onNavigate }: CreatorWorkspaceViewProps) 
     };
     updateCreatorPortfolio(updated);
     setForm(updated);
-    setSavedMsg('Creator media kit & portfolio saved to your browser demo.');
+    setSavedMsg('Creator media kit and portfolio saved.');
   }
 
   function handleAddHighlight() {
@@ -87,14 +87,14 @@ export function CreatorWorkspaceView({ onNavigate }: CreatorWorkspaceViewProps) 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs font-medium text-emerald-700">
-              Creator Portfolio &amp; Media Kit · Frontend Demo State
+              Creator Portfolio &amp; Media Kit
             </p>
             <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900">
               Creator Collaboration Profile
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-600 max-w-2xl">
-              Creator accounts collaborate directly with Sellers, Wholesalers, and
-              Manufacturers without needing a commercial business_profiles row.
+              Showcase your content formats, rates, and campaign outcomes to
+              collaborate directly with Sellers, Wholesalers, and Manufacturers.
             </p>
           </div>
 

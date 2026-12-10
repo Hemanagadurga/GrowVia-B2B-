@@ -26,6 +26,7 @@ import {
   fetchUserProfile,
   getAuthEnvironmentStatus,
   getInitialAuthSession,
+  initializeAuthEnvironment,
   signOutAccount,
   subscribeToAuthState,
 } from './authService';
@@ -59,8 +60,10 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const envStatus = useMemo(() => getAuthEnvironmentStatus(), []);
-  const [initializing, setInitializing] = useState<boolean>(envStatus.isValid);
+  const [envStatus, setEnvStatus] = useState<SupabaseEnvValidationResult>(() =>
+    getAuthEnvironmentStatus()
+  );
+  const [initializing, setInitializing] = useState<boolean>(true);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState<boolean>(false);
@@ -140,76 +143,79 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!envStatus.isValid) {
-      setInitializing(false);
-      return;
-    }
-
     let mounted = true;
+    let unsubscribe: (() => void) | null = null;
 
-    getInitialAuthSession().then((res) => {
+    async function bootstrapAuth() {
+      const resolvedEnv = await initializeAuthEnvironment();
       if (!mounted) return;
+
+      setEnvStatus(resolvedEnv);
+      if (!resolvedEnv.isValid) {
+        setInitializing(false);
+        return;
+      }
+
+      const res = await getInitialAuthSession();
+      if (!mounted) return;
+
       if (!res.ok) {
         setAuthConnectionError(res.errorMessage ?? 'Unable to restore session.');
         setInitializing(false);
-        return;
-      }
-
-      const restoredSession = res.data ?? null;
-      setAuthConnectionError(null);
-      setSession(restoredSession);
-      setInitializing(false);
-
-      if (restoredSession?.user) {
-        activeUserIdRef.current = restoredSession.user.id;
-        void loadProfileForUser(restoredSession.user.id, false);
-        void loadAssignedRolesForUser(restoredSession.user.id);
       } else {
-        clearSessionState();
-      }
-    });
-
-    const unsubscribe = subscribeToAuthState((event, nextSession) => {
-      if (!mounted) return;
-
-      if (!nextSession?.user) {
-        clearSessionState();
+        const restoredSession = res.data ?? null;
+        setAuthConnectionError(null);
+        setSession(restoredSession);
         setInitializing(false);
-        return;
+
+        if (restoredSession?.user) {
+          activeUserIdRef.current = restoredSession.user.id;
+          void loadProfileForUser(restoredSession.user.id, false);
+          void loadAssignedRolesForUser(restoredSession.user.id);
+        } else {
+          clearSessionState();
+        }
       }
 
-      const nextUserId = nextSession.user.id;
-      const userChanged = activeUserIdRef.current !== nextUserId;
-      activeUserIdRef.current = nextUserId;
+      unsubscribe = subscribeToAuthState((event, nextSession) => {
+        if (!mounted) return;
 
-      if (userChanged) {
-        activeSwitchRequestIdRef.current += 1;
-        switchingRoleLockRef.current = false;
-        setProfile(null);
-        setAssignedRoles([]);
-        setSwitchingRole(false);
-        setRoleSwitchError(null);
-      }
+        if (!nextSession?.user) {
+          clearSessionState();
+          setInitializing(false);
+          return;
+        }
 
-      setAuthConnectionError(null);
-      setSession(nextSession);
-      setInitializing(false);
+        const nextUserId = nextSession.user.id;
+        const userChanged = activeUserIdRef.current !== nextUserId;
+        activeUserIdRef.current = nextUserId;
 
-      const shouldRetry = event === 'SIGNED_IN' || event === 'USER_UPDATED';
-      void loadProfileForUser(nextUserId, shouldRetry);
-      void loadAssignedRolesForUser(nextUserId);
-    });
+        if (userChanged) {
+          activeSwitchRequestIdRef.current += 1;
+          switchingRoleLockRef.current = false;
+          setProfile(null);
+          setAssignedRoles([]);
+          setSwitchingRole(false);
+          setRoleSwitchError(null);
+        }
+
+        setAuthConnectionError(null);
+        setSession(nextSession);
+        setInitializing(false);
+
+        const shouldRetry = event === 'SIGNED_IN' || event === 'USER_UPDATED';
+        void loadProfileForUser(nextUserId, shouldRetry);
+        void loadAssignedRolesForUser(nextUserId);
+      });
+    }
+
+    void bootstrapAuth();
 
     return () => {
       mounted = false;
-      unsubscribe();
+      unsubscribe?.();
     };
-  }, [
-    clearSessionState,
-    envStatus.isValid,
-    loadAssignedRolesForUser,
-    loadProfileForUser,
-  ]);
+  }, [clearSessionState, loadAssignedRolesForUser, loadProfileForUser]);
 
   const refreshAssignedRoles = useCallback(async () => {
     if (!session?.user) return;

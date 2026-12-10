@@ -10,6 +10,37 @@ export const DEMO_PRODUCT_CATEGORIES = [
   'Hardware & Industrial',
 ] as const;
 
+export const PRODUCT_AVAILABILITY_STATUSES = [
+  'Ready to Ship',
+  'Made to Order',
+  'Pre-order',
+  'Currently Unavailable',
+] as const;
+
+export type ProductAvailabilityStatus =
+  (typeof PRODUCT_AVAILABILITY_STATUSES)[number];
+
+export const PRODUCT_AUDIENCE_VISIBILITIES = [
+  'public',
+  'business',
+  'retailers',
+  'customers',
+  'private',
+] as const;
+
+export type ProductAudienceVisibility =
+  (typeof PRODUCT_AUDIENCE_VISIBILITIES)[number];
+
+export const PRODUCT_AUDIENCE_LABELS: Readonly<
+  Record<ProductAudienceVisibility, string>
+> = {
+  public: 'Public (Everyone)',
+  business: 'Business Network',
+  retailers: 'Retailers Only',
+  customers: 'Customers Only',
+  private: 'Private (Owner Only)',
+};
+
 export interface DemoSupplier {
   id: string;
   owner_id: string;
@@ -39,13 +70,24 @@ export interface DemoProduct {
   id: string;
   supplier_id: string;
   owner_id: string;
+  business_name?: string;
   name: string;
   category: string;
+  subcategory?: string | null;
+  product_type?: string | null;
   description: string;
   image_url: string | null;
+  image_storage_path?: string | null;
+  image_bucket?: 'product-images' | 'private-product-images' | null;
+  selling_price?: number;
   wholesale_price: number;
+  trade_wholesale_price?: number | null;
   unit_label: string;
   moq: number;
+  bulk_pricing?: string | null;
+  stock_quantity?: number | null;
+  availability_status?: ProductAvailabilityStatus;
+  audience_visibility?: ProductAudienceVisibility;
   is_published: boolean;
   is_demo_seeded: boolean;
   created_at: string;
@@ -77,10 +119,19 @@ export interface DemoConnectionRequest {
 export interface DemoProductInput {
   name: string;
   category: string;
+  subcategory?: string | null;
+  product_type?: string | null;
   description: string;
   image_url: string | null;
-  wholesale_price: number;
-  unit_label: string;
+  image_file?: File | null;
+  selling_price: number;
+  wholesale_price: number | null;
+  unit_label?: string;
   moq: number;
-  is_published: boolean;
+  bulk_pricing?: string | null;
+  stock_quantity?: number | null;
+  availability_status: ProductAvailabilityStatus;
+  audience_visibility: ProductAudienceVisibility;
+  is_published?: boolean;
 }
+

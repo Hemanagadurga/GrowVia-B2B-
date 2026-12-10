@@ -65,16 +65,16 @@ const ROLE_SHOWCASE_DATA: ReadonlyArray<{
   {
     role: 'seller',
     label: 'Seller',
-    headline: 'Run public digital storefronts and promote seasonal retail offers',
+    headline: 'Snap products, promote daily offers, and sell locally from your phone',
     summary:
-      'Publish customer-ready product listings, announce promotions on the Business Growth feed, and collaborate with creators to drive discovery.',
+      'Upload product photos directly from your phone camera or gallery, post promotions on the Business Growth feed, and optionally share a public catalog link.',
     capabilities: [
-      'Manage multiple storefront business profiles and public contact scope',
-      'Publish retail product collections with storefront status toggles',
+      'Add product listings straight from your phone camera or gallery',
       'Launch offers and product promotions in the Business Growth feed',
+      'Manage multiple business profiles and optional shareable catalog links',
       'Respond directly to customer inquiries and creator collaboration pitches',
     ],
-    outcome: 'Unified storefront visibility paired with direct customer and creator reach',
+    outcome: 'Everyday digital selling and promotion without website or ad costs',
   },
   {
     role: 'manufacturer',
@@ -93,11 +93,11 @@ const ROLE_SHOWCASE_DATA: ReadonlyArray<{
   {
     role: 'customer',
     label: 'Customer',
-    headline: 'Explore trusted local storefronts, products, and business updates',
+    headline: 'Explore trusted local businesses, products, and daily offers',
     summary:
-      'Discover published businesses, inspect public storefronts and opening hours, read business reviews, and message sellers directly.',
+      'Discover nearby businesses, check opening hours and product catalogs, read business reviews, and message sellers directly from your phone.',
     capabilities: [
-      'Browse public storefronts, product categories, and city directories',
+      'Browse local business profiles, product categories, and city directories',
       'Check verified business availability, holidays, and delivery coverage',
       'Save favorite businesses as partners and leave verified-format reviews',
       'Contact businesses directly through built-in inquiry conversations',
@@ -300,16 +300,16 @@ export function PublicSite() {
                 <div className="grid grid-cols-1 items-stretch gap-10 lg:grid-cols-12 lg:gap-12">
                   <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
                     <p className="text-xs font-semibold text-emerald-700">
-                      B2B Wholesale · Public Storefronts · Creator Growth
+                      Mobile-First Business Growth · Local Wholesale · Direct Trade
                     </p>
                     <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl leading-[1.1] text-balance">
-                      One trade network for suppliers, storefronts, and partners
+                      Run and grow your small business from your phone
                     </h1>
                     <p className="text-base leading-relaxed text-slate-600 max-w-xl">
-                      Growvia connects manufacturers, wholesalers, retailers,
-                      sellers, customers, and creators under a single account—with
-                      strict separation between public GrowProfiles and protected
-                      wholesale buyer terms.
+                      Growvia helps wholesalers, retailers, sellers, manufacturers,
+                      customers, and creators upload products with a smartphone
+                      camera, share offers, discover local suppliers, and message
+                      partners—without costly websites, ads, or a laptop.
                     </p>
                     <div className="flex flex-wrap items-center gap-3 pt-1">
                       <button
@@ -512,16 +512,15 @@ export function PublicSite() {
                 </div>
                 <div className="p-6 sm:p-8 space-y-3 flex-1 flex flex-col">
                   <p className="text-xs font-medium text-slate-500">
-                    Growth &amp; Storefronts · Seller, Customer &amp; Creator
+                    Growth &amp; Promotion · Seller, Customer &amp; Creator
                   </p>
                   <h3 className="text-xl font-bold tracking-tight text-slate-900">
                     Business Growth feed built around Partners and Reviews
                   </h3>
                   <p className="text-sm leading-relaxed text-slate-600">
-                    Share product promotions, trade offers, and creator
-                    collaboration briefs. Collect structured business reviews and
-                    build lasting partner networks rather than vanity follower
-                    counts.
+                    Post product updates, offers, and creator collaboration
+                    briefs from your phone, plus an optional shareable catalog
+                    link for WhatsApp or social bio.
                   </p>
                   <div className="pt-2 mt-auto">
                     <button
@@ -551,8 +550,8 @@ export function PublicSite() {
               <p className="text-base leading-relaxed text-slate-600">
                 Real businesses rarely fit into a single rigid label. A regional
                 distributor buys from manufacturers as a retailer, supplies shops
-                as a wholesaler, and operates a public storefront as a seller.
-                Growvia models how commerce actually works.
+                as a wholesaler, and promotes directly to buyers as a seller—all
+                from one mobile-first workspace.
               </p>
             </div>
 
@@ -686,7 +685,7 @@ export function PublicSite() {
                 Platform Capabilities
               </p>
               <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl text-balance">
-                Every module needed to run storefronts, wholesale, and trade growth
+                Every tool needed to manage products, local trade, and growth on mobile
               </h1>
             </div>
 
@@ -848,7 +847,7 @@ export function PublicSite() {
                     >
                       <option>Wholesaler / B2B Trade</option>
                       <option>Retailer Procurement</option>
-                      <option>Seller Storefront</option>
+                      <option>Seller Promotion &amp; Catalog</option>
                       <option>Manufacturer Partnership</option>
                       <option>Creator Collaborations</option>
                       <option>General Support</option>
@@ -891,8 +890,8 @@ export function PublicSite() {
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-8 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-xs text-slate-600">
             <span className="font-semibold text-slate-900">Growvia</span> ·
-            Multi-role business networking, wholesale trade, and storefront
-            platform.
+            Mobile-first smart business growth, local wholesale, and direct
+            trade platform.
           </div>
 
           <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-slate-600">

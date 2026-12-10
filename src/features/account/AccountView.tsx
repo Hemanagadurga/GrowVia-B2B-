@@ -113,7 +113,7 @@ export function AccountView({ onNavigate }: AccountViewProps) {
     setSupportSubject('');
     setSupportMessage('');
     setSupportSuccess(
-      'Support inquiry recorded in local demo history. Backend ticketing will connect in the next phase.'
+      'Your support request has been recorded. Our team will review it shortly.'
     );
   }
 
@@ -209,7 +209,7 @@ export function AccountView({ onNavigate }: AccountViewProps) {
           <div className="space-y-6 border-t border-slate-200 pt-6">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
-                Synced Account Record (<code className="font-mono text-xs">public.profiles</code>)
+                Synced Account Details
               </h2>
               <dl className="mt-4 grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
                 <div>
@@ -242,7 +242,7 @@ export function AccountView({ onNavigate }: AccountViewProps) {
             <form onSubmit={handleSaveExtras} className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Personal Profile Preferences (Frontend Demo State)
+                  Personal Profile Preferences
                 </h2>
               </div>
 
@@ -465,12 +465,13 @@ export function AccountView({ onNavigate }: AccountViewProps) {
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5 text-xs">
                 <p className="font-semibold text-slate-900">
-                  Where is marketplace demo data stored?
+                  How are catalogs and storefronts synced?
                 </p>
                 <p className="text-slate-600 leading-relaxed">
-                  Your account, assigned roles, and core business profiles come
-                  from Supabase. Demo catalogs, Business Growth posts, messages,
-                  and connections persist in your browser localStorage.
+                  Your account, assigned roles, business profiles, storefronts,
+                  and published products are synchronized with your Growvia
+                  account, while workspace drafts and preferences save smoothly
+                  as you work.
                 </p>
               </div>
             </div>

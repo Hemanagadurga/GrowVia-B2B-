@@ -93,15 +93,32 @@ export function ProductCompareModal({
                 <tbody className="divide-y divide-slate-200 tabular-nums">
                   <tr>
                     <th className="py-3 pr-4 font-medium text-slate-500">
-                      Wholesale Price
+                      Main Listed Price
+                    </th>
+                    {items.map(({ product }) => {
+                      const listedPrice =
+                        product.selling_price != null && product.selling_price > 0
+                          ? product.selling_price
+                          : product.wholesale_price;
+                      return (
+                        <td
+                          key={product.id}
+                          className="px-3 py-3 text-sm font-bold text-slate-900"
+                        >
+                          {formatWholesaleInr(listedPrice)} / {product.unit_label}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                  <tr>
+                    <th className="py-3 pr-4 font-medium text-slate-500">
+                      Wholesale Rate
                     </th>
                     {items.map(({ product }) => (
-                      <td
-                        key={product.id}
-                        className="px-3 py-3 text-sm font-bold text-slate-900"
-                      >
-                        {formatWholesaleInr(product.wholesale_price)} /{' '}
-                        {product.unit_label}
+                      <td key={product.id} className="px-3 py-3 text-slate-800">
+                        {product.trade_wholesale_price != null
+                          ? `${formatWholesaleInr(product.trade_wholesale_price)} / ${product.unit_label}`
+                          : '—'}
                       </td>
                     ))}
                   </tr>
@@ -122,9 +139,25 @@ export function ProductCompareModal({
                     <th className="py-3 pr-4 font-medium text-slate-500">
                       Estimated MOQ Spend
                     </th>
+                    {items.map(({ product }) => {
+                      const listedPrice =
+                        product.selling_price != null && product.selling_price > 0
+                          ? product.selling_price
+                          : product.wholesale_price;
+                      return (
+                        <td key={product.id} className="px-3 py-3 text-slate-800">
+                          {formatWholesaleInr(listedPrice * product.moq)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                  <tr>
+                    <th className="py-3 pr-4 font-medium text-slate-500">
+                      Availability
+                    </th>
                     {items.map(({ product }) => (
-                      <td key={product.id} className="px-3 py-3 text-slate-800">
-                        {formatWholesaleInr(product.wholesale_price * product.moq)}
+                      <td key={product.id} className="px-3 py-3 text-slate-700">
+                        {product.availability_status ?? 'Ready to Ship'}
                       </td>
                     ))}
                   </tr>
@@ -135,6 +168,7 @@ export function ProductCompareModal({
                     {items.map(({ product }) => (
                       <td key={product.id} className="px-3 py-3 text-slate-700">
                         {product.category}
+                        {product.subcategory ? ` · ${product.subcategory}` : ''}
                       </td>
                     ))}
                   </tr>

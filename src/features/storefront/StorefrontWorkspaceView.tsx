@@ -1,14 +1,14 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Globe,
   Loader2,
   Palette,
   RefreshCw,
-  Sparkles,
   Store,
 } from 'lucide-react';
 import { getOptionalSupabaseClient } from '../../lib/supabase';
@@ -48,7 +48,7 @@ function getDesignRecommendation(category: string | null) {
     return {
       name: 'Fashion & Lifestyle',
       description:
-        'An elegant, image-focused design with collections and product highlights.',
+        'An image-focused catalog link highlighting your collections and product photos.',
     };
   }
 
@@ -56,7 +56,7 @@ function getDesignRecommendation(category: string | null) {
     return {
       name: 'Fresh Market',
       description:
-        'A fresh, welcoming design with product categories and business storytelling.',
+        'A fresh, welcoming shareable profile showcasing product categories and business details.',
     };
   }
 
@@ -64,14 +64,14 @@ function getDesignRecommendation(category: string | null) {
     return {
       name: 'Modern Technology',
       description:
-        'A clean product-focused design with specifications and clear enquiry actions.',
+        'A clean product-focused catalog link with specifications and quick enquiry actions.',
     };
   }
 
   return {
     name: 'Modern Business',
     description:
-      'A professional storefront with business information, product collections and enquiries.',
+      'A structured shareable business link with profile details, product catalog, and enquiries.',
   };
 }
 
@@ -87,6 +87,7 @@ export function StorefrontWorkspaceView() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const recommendation = useMemo(
     () => getDesignRecommendation(activeBusiness?.category ?? null),
@@ -107,7 +108,7 @@ export function StorefrontWorkspaceView() {
       const client = getOptionalSupabaseClient();
 
       if (!client) {
-        setError('Supabase is not configured. Check your .env file.');
+        setError('Supabase is not configured. Check your environment setup.');
         setLoading(false);
         return;
       }
@@ -128,7 +129,6 @@ export function StorefrontWorkspaceView() {
       };
 
       try {
-        // First check whether this business already has a storefront.
         const { data: existing, error: fetchError } = await client
           .from('storefronts')
           .select(
@@ -143,7 +143,6 @@ export function StorefrontWorkspaceView() {
         let result: StorefrontRecord;
 
         if (existing) {
-          // Keep the existing storefront identity and publication status.
           const { data, error: updateError } = await client
             .from('storefronts')
             .update(storefrontPayload)
@@ -157,7 +156,6 @@ export function StorefrontWorkspaceView() {
           if (updateError) throw updateError;
           result = data as StorefrontRecord;
         } else {
-          // Create one unique storefront for this business profile.
           const { data, error: insertError } = await client
             .from('storefronts')
             .insert({
@@ -180,8 +178,8 @@ export function StorefrontWorkspaceView() {
           setStorefront(result);
           setSuccess(
             existing
-              ? 'Your storefront details are synchronised.'
-              : 'Your storefront has been created automatically.'
+              ? 'Your shareable web profile is up to date.'
+              : 'Your shareable web link is ready.'
           );
         }
       } catch (err) {
@@ -189,7 +187,7 @@ export function StorefrontWorkspaceView() {
           const message =
             err instanceof Error
               ? err.message
-              : 'Unable to prepare your storefront.';
+              : 'Unable to prepare your shareable web link.';
           setError(message);
         }
       } finally {
@@ -214,16 +212,26 @@ export function StorefrontWorkspaceView() {
     activeBusiness?.store_front_enabled,
   ]);
 
+  function handleCopyUrl() {
+    if (!storefront) return;
+    const url = `${window.location.origin}/store/${storefront.slug}`;
+    if (navigator.clipboard) {
+      void navigator.clipboard.writeText(url);
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  }
+
   if (roleBusinessProfiles.length === 0) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
         <Store className="h-8 w-8 text-emerald-700" />
         <h2 className="mt-3 text-xl font-bold text-slate-900">
-          Your Digital Storefront
+          Optional Shareable Web Profile
         </h2>
         <p className="mt-2 text-sm text-slate-600">
           Create your business profile first. Growvia will automatically
-          prepare a website for your business.
+          prepare an optional web link you can share on WhatsApp or social bio.
         </p>
       </section>
     );
@@ -232,30 +240,57 @@ export function StorefrontWorkspaceView() {
   return (
     <div className="space-y-6">
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="bg-gradient-to-r from-emerald-950 via-emerald-800 to-teal-700 p-6 text-white sm:p-8">
-          <div className="flex items-center gap-2 text-emerald-100">
-            <Sparkles className="h-5 w-5" />
-            <span className="text-xs font-semibold uppercase tracking-wider">
-              Growvia Automatic Website Engine
-            </span>
+        <div className="border-b border-slate-200 p-5 sm:p-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+              Optional Shareable Web Profile
+            </p>
+            <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              Share your Growvia catalog anywhere
+            </h1>
+            <p className="mt-1.5 max-w-2xl text-sm text-slate-600">
+              Your Growvia profile and products automatically work as a
+              lightweight web link for WhatsApp, messages, and social bios—no
+              website setup required.
+            </p>
           </div>
 
-          <h1 className="mt-3 text-2xl font-bold sm:text-3xl">
-            Your business deserves its own website.
-          </h1>
-
-          <p className="mt-2 max-w-2xl text-sm text-emerald-50">
-            Growvia uses your business profile and product catalogue to prepare
-            a unique digital storefront. You manage it; your customers visit it.
-          </p>
+          {storefront && !loading && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleCopyUrl}
+                className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-700" />
+                    <span className="text-emerald-700">Link copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy share link</span>
+                  </>
+                )}
+              </button>
+              <a
+                href={`/store/${storefront.slug}`}
+                className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+              >
+                <span>Preview link</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          )}
         </div>
 
-        <div className="space-y-5 p-5 sm:p-7">
+        <div className="space-y-5 p-6 sm:p-8">
           {roleBusinessProfiles.length > 1 && (
             <div className="max-w-md">
               <label
                 htmlFor="storefront-business-select"
-                className="mb-2 block text-sm font-semibold text-slate-700"
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
               >
                 Select business
               </label>
@@ -276,7 +311,7 @@ export function StorefrontWorkspaceView() {
 
           {!activeBusiness ? (
             <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
-              Select a business profile to prepare its storefront.
+              Select a business profile to prepare its shareable web link.
             </p>
           ) : (
             <>
@@ -284,11 +319,12 @@ export function StorefrontWorkspaceView() {
                 {activeBusiness.logo ? (
                   <img
                     src={activeBusiness.logo}
-                    alt=""
-                    className="h-16 w-16 rounded-xl border border-slate-200 object-cover"
+                    alt={activeBusiness.business_name}
+                    referrerPolicy="no-referrer"
+                    className="h-16 w-16 rounded-xl border border-slate-200 object-cover shrink-0"
                   />
                 ) : (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-emerald-50">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-emerald-50 shrink-0">
                     <Store className="h-8 w-8 text-emerald-700" />
                   </div>
                 )}
@@ -297,10 +333,10 @@ export function StorefrontWorkspaceView() {
                   <p className="text-xs font-medium text-slate-500">
                     Selected business
                   </p>
-                  <h2 className="mt-1 text-lg font-bold text-slate-900">
+                  <h2 className="mt-0.5 text-lg font-bold text-slate-900 truncate">
                     {activeBusiness.business_name}
                   </h2>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-0.5 text-sm text-slate-600">
                     {activeBusiness.category || 'Business category not added'}
                     {activeBusiness.location
                       ? ` · ${activeBusiness.location}`
@@ -308,79 +344,72 @@ export function StorefrontWorkspaceView() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
-                  <CheckCircle2 className="h-5 w-5" />
-                  Business connected
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 shrink-0">
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>Synced with profile</span>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 p-4">
+              <div className="rounded-xl border border-slate-200 p-4 space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <Palette className="h-5 w-5 text-emerald-700" />
-                  <h3 className="font-semibold text-slate-900">
-                    Recommended website style
+                  <Palette className="h-4 w-4 text-emerald-700" />
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Presentation preset: {recommendation.name}
                   </h3>
                 </div>
-                <p className="mt-2 text-base font-semibold text-slate-800">
-                  {recommendation.name}
-                </p>
-                <p className="mt-1 text-sm text-slate-600">
-                  {recommendation.description}
-                </p>
-                <p className="mt-3 text-xs text-slate-500">
-                  This is the initial category-based recommendation. Actual AI
-                  generation and custom editing will be connected in the next
-                  development step.
+                <p className="text-xs leading-relaxed text-slate-600">
+                  {recommendation.description} Open the preview link if you want
+                  to adjust your public headline, cover image, or visibility.
                 </p>
               </div>
 
               {loading && (
                 <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
                   <Loader2 className="h-5 w-5 animate-spin" />
-                  Preparing your storefront...
+                  <span>Preparing your shareable link...</span>
                 </div>
               )}
 
               {error && (
-                <div className="flex items-start gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+                <div className="flex items-start gap-2 rounded-xl bg-rose-50 p-4 text-sm text-rose-800">
                   <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
 
               {success && !loading && (
-                <div className="flex items-start gap-2 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+                <div className="flex items-start gap-2 rounded-xl bg-emerald-50 p-4 text-xs font-medium text-emerald-900">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                   <span>{success}</span>
                 </div>
               )}
 
               {storefront && !loading && (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-xs font-medium text-slate-500">
-                        Your storefront record
+                        Shareable web link
                       </p>
-                      <p className="mt-1 break-all font-semibold text-slate-900">
+                      <p className="mt-0.5 break-all font-mono text-sm font-semibold text-slate-900">
                         /store/{storefront.slug}
                       </p>
                     </div>
 
                     <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      className={`text-xs font-semibold ${
                         storefront.enabled
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-200 text-slate-700'
+                          ? 'text-emerald-800'
+                          : 'text-slate-600'
                       }`}
                     >
-                      {storefront.enabled ? 'Enabled' : 'Not published'}
+                      Status: {storefront.enabled ? 'Public' : 'Hidden'}
                     </span>
                   </div>
 
-                  <p className="mt-3 text-xs text-slate-600">
-                    Your storefront record is ready. The public website page
-                    and owner editing tools are the next implementation step.
+                  <p className="text-xs text-slate-600">
+                    Copy this link or use “Preview link” above whenever you want
+                    to send your catalog outside the app.
                   </p>
                 </div>
               )}
@@ -391,14 +420,13 @@ export function StorefrontWorkspaceView() {
                   setStorefront(null);
                   setSuccess(null);
                   setError(null);
-                  // Re-selecting the business refreshes the automatic sync.
                   selectActiveBusiness(activeBusiness.id);
                 }}
                 disabled={loading}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <RefreshCw className="h-4 w-4" />
-                Refresh business selection
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Sync share link</span>
               </button>
             </>
           )}
@@ -406,25 +434,25 @@ export function StorefrontWorkspaceView() {
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <Globe className="h-6 w-6 text-emerald-700" />
-          <h3 className="mt-3 font-semibold text-slate-900">
-            One website for everyone
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-1.5">
+          <Globe className="h-5 w-5 text-emerald-700" />
+          <h3 className="text-sm font-semibold text-slate-900">
+            Zero-effort web link
           </h3>
-          <p className="mt-1 text-sm text-slate-600">
-            Customers will see the published storefront. The authorised owner
-            will also get website management controls.
+          <p className="text-xs leading-relaxed text-slate-600">
+            Send one clean link on WhatsApp or social bios so buyers and
+            retailers can view your catalog anytime.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <Palette className="h-6 w-6 text-emerald-700" />
-          <h3 className="mt-3 font-semibold text-slate-900">
-            AI and manual customisation
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-1.5">
+          <Palette className="h-5 w-5 text-emerald-700" />
+          <h3 className="text-sm font-semibold text-slate-900">
+            Always synced with mobile
           </h3>
-          <p className="mt-1 text-sm text-slate-600">
-            The owner will be able to request AI changes or edit website
-            sections, content and design manually.
+          <p className="text-xs leading-relaxed text-slate-600">
+            Every product photo, offer, and profile edit you make from your
+            phone updates this link automatically.
           </p>
         </div>
       </section>
