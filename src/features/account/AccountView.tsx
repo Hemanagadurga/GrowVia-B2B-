@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import {
   AlertCircle,
   Building2,
@@ -66,6 +66,9 @@ export function AccountView({ onNavigate }: AccountViewProps) {
 
   const [tab, setTab] = useState<AccountTab>('profile');
   const [extrasForm, setExtrasForm] = useState(personalExtras);
+  useEffect(() => {
+  setExtrasForm(personalExtras);
+}, [personalExtras]);
   const [extrasSaved, setExtrasSaved] = useState<string | null>(null);
 
   const [supportSubject, setSupportSubject] = useState('');
@@ -88,11 +91,12 @@ export function AccountView({ onNavigate }: AccountViewProps) {
     : 'None';
 
   function handleSaveExtras(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    updatePersonalProfileExtras(extrasForm);
-    setExtrasSaved('Personal profile details saved locally in this browser.');
-  }
+  event.preventDefault();
 
+  updatePersonalProfileExtras(extrasForm);
+
+  setExtrasSaved('Your personal profile details have been saved.');
+}
   function handleSupportSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSupportError(null);

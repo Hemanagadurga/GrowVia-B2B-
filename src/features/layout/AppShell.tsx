@@ -13,6 +13,7 @@ import {
   Package,
   Plus,
   Search,
+  Settings,
   TrendingUp,
   UserCircle2,
   X,
@@ -129,12 +130,13 @@ export function AppShell({
         badge: unreadMessagesCount,
       },
       {
-        id: 'notifications',
-        label: 'Notifications',
-        icon: Bell,
-        badge: unreadNotificationsCount,
-      },
-      { id: 'account', label: 'My Profile', icon: UserCircle2 }
+  id: 'notifications',
+  label: 'Notifications',
+  icon: Bell,
+  badge: unreadNotificationsCount,
+},
+{ id: 'profile', label: 'My Profile', icon: UserCircle2 },
+{ id: 'account', label: 'Settings', icon: Settings }
     );
 
     return items;

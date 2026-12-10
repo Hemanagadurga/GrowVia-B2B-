@@ -30,6 +30,103 @@ interface StatCard {
   target: AppSection;
 }
 
+interface HomeQuickActionsProps {
+  activeRole: GrowviaRole;
+  onNavigate: (section: AppSection) => void;
+}
+
+function HomeQuickActions({
+  activeRole,
+  onNavigate,
+}: HomeQuickActionsProps) {
+  const actions = [
+    {
+      label: 'Create a post',
+      description: 'Share an update, offer or promotion',
+      icon: Sparkles,
+      section: 'create' as AppSection,
+    },
+    {
+      label: 'Explore businesses',
+      description: 'Discover shops, suppliers and brands',
+      icon: Compass,
+      section: 'discover' as AppSection,
+    },
+    {
+      label: 'Manage partners',
+      description: 'Build your business network',
+      icon: Handshake,
+      section: 'connections' as AppSection,
+    },
+    {
+      label: 'Messages',
+      description: 'Continue your conversations',
+      icon: MessageSquare,
+      section: 'messages' as AppSection,
+    },
+    {
+      label: 'My workspace',
+      description: 'Manage your business presence',
+      icon: Building2,
+      section: 'workspace' as AppSection,
+    },
+    ...(activeRole === 'retailer' ||
+    activeRole === 'wholesaler' ||
+    activeRole === 'seller' ||
+    activeRole === 'manufacturer'
+      ? [
+          {
+            label: 'Manage products',
+            description: 'View and manage your catalog',
+            icon: Package,
+            section: 'products' as AppSection,
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <div>
+        <h2 className="text-base font-semibold text-slate-900">
+          Quick Actions
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Move quickly between the things you do on Growvia.
+        </p>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {actions.map((action) => {
+          const Icon = action.icon;
+
+          return (
+            <button
+              key={action.section}
+              type="button"
+              onClick={() => onNavigate(action.section)}
+              className="flex min-h-[76px] items-start gap-3 rounded-xl border border-slate-200 p-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+            >
+              <span className="mt-0.5 rounded-lg bg-emerald-50 p-2">
+                <Icon className="h-4 w-4 text-emerald-700" />
+              </span>
+
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold text-slate-900">
+                  {action.label}
+                </span>
+                <span className="mt-1 block text-xs leading-relaxed text-slate-500">
+                  {action.description}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function RoleDashboard({ onNavigate }: RoleDashboardProps) {
   const { user, profile, assignedRoles } = useAuth();
   const { activeBusiness, roleBusinessProfiles } = useBusinesses();
@@ -53,7 +150,6 @@ export function RoleDashboard({ onNavigate }: RoleDashboardProps) {
     notifications,
     markNotificationRead,
     customerPreferences,
-    compareProductIds,
   } = useGrowviaApp();
 
   const activeRole: GrowviaRole =
@@ -730,79 +826,16 @@ export function RoleDashboard({ onNavigate }: RoleDashboardProps) {
           )}
         </section>
 
-        {/* Quick Actions */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Quick Actions
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Get to the important parts of your business quickly.
-            </p>
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <button
-              type="button"
-              onClick={() => onNavigate('discover')}
-              className="flex min-h-[76px] flex-col items-start justify-center gap-2 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
-            >
-              <Compass className="h-5 w-5 text-emerald-700" />
-              <span className="text-xs font-semibold text-slate-800">
-                Explore Products
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('connections')}
-              className="flex min-h-[76px] flex-col items-start justify-center gap-2 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
-            >
-              <Handshake className="h-5 w-5 text-emerald-700" />
-              <span className="text-xs font-semibold text-slate-800">
-                Manage Network
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('growth')}
-              className="flex min-h-[76px] flex-col items-start justify-center gap-2 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
-            >
-              <TrendingUp className="h-5 w-5 text-emerald-700" />
-              <span className="text-xs font-semibold text-slate-800">
-                Open Feed
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('messages')}
-              className="flex min-h-[76px] flex-col items-start justify-center gap-2 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
-            >
-              <MessageSquare className="h-5 w-5 text-emerald-700" />
-              <span className="text-xs font-semibold text-slate-800">
-                Messages
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('create')}
-              className="flex min-h-[76px] flex-col items-start justify-center gap-2 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
-            >
-              <Sparkles className="h-5 w-5 text-emerald-700" />
-              <span className="text-xs font-semibold text-slate-800">
-                Create Update
-              </span>
-            </button>
-          </div>
-        </section>
+        {/* Combined Home Quick Actions */}
+        <HomeQuickActions
+          activeRole={activeRole}
+          onNavigate={onNavigate}
+        />
       </div>
     );
   }
 
-  // Existing dashboards for all other roles
+  // Dashboards for all other roles
   return (
     <div className="space-y-6">
       {/* Role Header Banner */}
@@ -868,7 +901,7 @@ export function RoleDashboard({ onNavigate }: RoleDashboardProps) {
         </div>
       </section>
 
-      {/* Quick Workspace Grid */}
+      {/* Recent Feed and Active Context */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Recent Feed Highlights */}
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
@@ -1032,6 +1065,12 @@ export function RoleDashboard({ onNavigate }: RoleDashboardProps) {
           </div>
         </section>
       </div>
+
+      {/* Combined Home Quick Actions */}
+      <HomeQuickActions
+        activeRole={activeRole}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 }

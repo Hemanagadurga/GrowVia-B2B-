@@ -20,7 +20,8 @@ export type AppSection =
   | 'growth'
   | 'messages'
   | 'notifications'
-  | 'account';
+  | 'account'
+  | 'profile';
 
 export type FeedPostType =
   | 'update'

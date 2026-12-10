@@ -1,6 +1,7 @@
 
 import { useState } from 'react';
 import type { AppSection } from '../../types/growviaApp';
+import { parseGrowviaRole } from '../../types/growvia';
 import { AccountView } from '../account/AccountView';
 import { BusinessProfilePanel } from '../businesses/BusinessProfilePanel';
 import { useBusinesses } from '../businesses/BusinessContext';
@@ -19,6 +20,8 @@ import { CreatorWorkspaceView } from '../workspace/CreatorWorkspaceView';
 import { CustomerWorkspaceView } from '../workspace/CustomerWorkspaceView';
 import { RoleDashboard } from '../workspace/RoleDashboard';
 import { StorefrontWorkspaceView } from '../storefront/StorefrontWorkspaceView';
+import { ProfilePage } from '../profile/ProfilePage';
+import { useGrowviaApp } from '../app-state/GrowviaAppContext';
 import { useAuth } from './AuthContext';
 
 type RetailerWorkspaceTab = 'overview' | 'profile' | 'storefront';
@@ -28,11 +31,21 @@ export function AuthenticatedHome() {
   const { activeBusiness, roleBusinessProfiles } = useBusinesses();
   const { retailerRequests, wholesalerRequests } = useDemoMarketplace();
 
-  const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
+  const {
+    feedPosts,
+    roleCatalogProducts,
+    partneredBusinessIds,
+    personalExtras,
+  } = useGrowviaApp();
+
+  const [activeSection, setActiveSection] =
+    useState<AppSection>('dashboard');
+
   const [retailerWorkspaceTab, setRetailerWorkspaceTab] =
     useState<RetailerWorkspaceTab>('overview');
 
   const isOnboardingComplete = profile?.onboarding_complete === true;
+
   const activeRoleIsAssigned =
     Boolean(profile?.active_role) &&
     assignedRoles.some(
@@ -109,6 +122,24 @@ export function AuthenticatedHome() {
         <NotificationsView onNavigate={setActiveSection} />
       )}
 
+      {activeSection === 'profile' && profile && (
+        <ProfilePage
+          userId={profile.id}
+          displayName={profile.display_name?.trim() || 'Growvia Member'}
+          avatarUrl={profile.profile_photo || profile.avatar_url || undefined}
+          role={parseGrowviaRole(activeRole)}
+          business={activeBusiness}
+          bio={personalExtras.bio}
+          headline={personalExtras.headline}
+          city={personalExtras.city}
+          posts={feedPosts}
+          products={roleCatalogProducts}
+          partnersCount={partneredBusinessIds.length}
+          onEditProfile={() => setActiveSection('account')}
+          onOpenPartners={() => setActiveSection('connections')}
+        />
+      )}
+
       {activeSection === 'account' && (
         <AccountView onNavigate={setActiveSection} />
       )}
@@ -178,9 +209,11 @@ export function AuthenticatedHome() {
                   <p className="text-xs font-medium text-emerald-700">
                     Business Profile &amp; Role Management
                   </p>
+
                   <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
                     Workspace &amp; Business Profiles
                   </h1>
+
                   <p className="mt-1 text-sm text-slate-600">
                     Manage your active Growvia role and your business profiles,
                     locations, delivery methods, and verification details.
