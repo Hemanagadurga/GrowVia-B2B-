@@ -15,6 +15,7 @@ import {
 import { DEMO_PRODUCT_CATEGORIES } from '../../types/demoMarketplace';
 import type { AppSection } from '../../types/growviaApp';
 import { useGrowviaApp } from '../app-state/GrowviaAppContext';
+import { useScreenState } from '../navigation/NavigationContext';
 import { useDemoMarketplace } from '../marketplace/DemoMarketplaceContext';
 import { CustomerCartView } from '../storefront/CustomerCartView';
 import { CustomerOrdersView } from '../storefront/CustomerOrdersView';
@@ -38,7 +39,12 @@ export function CustomerWorkspaceView({
   } = useGrowviaApp();
   const { discoverSuppliers } = useDemoMarketplace();
 
-  const [activeTab, setActiveTab] = useState<CustomerTab>('saved');
+  // Saved / Cart / Orders keeps its tab across navigation and Back, so cart and
+  // order details return to the parent tab the customer was using.
+  const [activeTab, setActiveTab] = useScreenState<CustomerTab>(
+    'customer.workspaceTab',
+    'saved'
+  );
   const [preferredCity, setPreferredCity] = useState(
     customerPreferences.preferred_city
   );
